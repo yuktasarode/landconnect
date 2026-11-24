@@ -36,3 +36,36 @@ describe('DiscoverScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/(app)/my-listings');
   });
 });
+
+// Additional UI integration checks: search/filter controls, role-dependent entry points,
+// error recovery, and navigation actions are exercised on the real screen component.
+describe('DiscoverScreen workflow edges', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseAuth.mockReturnValue({ user: { id: 'buyer-1' }, profile: { full_name: 'Buyer Person', role: 'buyer' } });
+    mockListProperties.mockResolvedValue([]);
+  });
+  it('updates search and filter arguments when controls change', async () => {
+    const screen = await render(<DiscoverScreen />);
+    await fireEvent.changeText(screen.getByPlaceholderText('Search by title or location'), 'Pune');
+    await fireEvent.press(screen.getByText('Residential'));
+    await waitFor(() => expect(mockListProperties).toHaveBeenLastCalledWith({ search: 'Pune', propertyType: 'residential' }));
+  });
+  it('does not expose seller creation action to a buyer', async () => {
+    const screen = await render(<DiscoverScreen />);
+    await waitFor(() => expect(mockListProperties).toHaveBeenCalled());
+    expect(screen.queryByText(/Sell property/)).toBeNull();
+  });
+  it('renders service errors and retries through the retry control', async () => {
+    mockListProperties.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+    const screen = await render(<DiscoverScreen />);
+    await waitFor(() => expect(screen.getByText('offline')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Try again'));
+    await waitFor(() => expect(screen.getByText('No properties found')).toBeTruthy());
+  });
+  it('navigates to profile from header', async () => {
+    const screen = await render(<DiscoverScreen />);
+    fireEvent.press(screen.getByText('Profile'));
+    expect(mockPush).toHaveBeenCalledWith('/(app)/profile');
+  });
+});
