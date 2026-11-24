@@ -1,0 +1,941 @@
+diff --git a/app.json b/app.json
+index a7db72d..3f42a58 100644
+--- a/app.json
++++ b/app.json
+@@ -25,6 +25,13 @@
+     },
+     "plugins": [
+       "expo-router",
++      [
++        "expo-image-picker",
++        {
++          "photosPermission": "Allow LandConnect to access photos for property listings.",
++          "microphonePermission": false
++        }
++      ],
+       [
+         "expo-splash-screen",
+         {
+diff --git a/app/(app)/_layout.tsx b/app/(app)/_layout.tsx
+index 28f35e7..e18eb41 100644
+--- a/app/(app)/_layout.tsx
++++ b/app/(app)/_layout.tsx
+@@ -17,5 +17,5 @@ export default function AppLayout() {
+     return <Redirect href="/(auth)/login" />;
+   }
+ 
+-  return <Stack />;
++  return <Stack screenOptions={{ headerShown: false }} />;
+ }
+diff --git a/app/(app)/create-listing.tsx b/app/(app)/create-listing.tsx
+new file mode 100644
+index 0000000..1ad7878
+--- /dev/null
++++ b/app/(app)/create-listing.tsx
+@@ -0,0 +1,48 @@
++import { useState } from 'react';
++import { Alert, ScrollView, StyleSheet, Text, TextInput, Pressable, View, Image, ActivityIndicator } from 'react-native';
++import * as ImagePicker from 'expo-image-picker';
++import { router } from 'expo-router';
++import { useAuth } from '../../src/features/auth/AuthProvider';
++import { createProperty, uploadPropertyImage, validatePropertyDraft } from '../../src/features/marketplace/services/propertyService';
++import type { PropertyDraft, PropertyType } from '../../src/features/marketplace/types';
++const types: PropertyType[] = ['land', 'residential', 'commercial', 'agricultural', 'other'];
++export default function CreateListingScreen() {
++  const { user, profile } = useAuth();
++  const [title, setTitle] = useState(''); const [description, setDescription] = useState(''); const [price, setPrice] = useState(''); const [area, setArea] = useState(''); const [areaUnit, setAreaUnit] = useState<PropertyDraft['area_unit']>('sqft'); const [location, setLocation] = useState(''); const [propertyType, setPropertyType] = useState<PropertyType>('land'); const [images, setImages] = useState<ImagePicker.ImagePickerAsset[]>([]); const [saving, setSaving] = useState(false);
++  if (profile?.role === 'buyer') return <View style={styles.center}><Text style={styles.title}>Selling is not enabled for buyer accounts.</Text><Pressable onPress={() => router.back()}><Text style={styles.link}>Go back</Text></Pressable></View>;
++  async function chooseImages() {
++    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
++    if (!permission.granted) { Alert.alert('Permission required', 'Allow photo library access to add listing images.'); return; }
++    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.8 });
++    if (!result.canceled) setImages((prev) => [...prev, ...result.assets].slice(0, 8));
++  }
++  async function submit() {
++    const draft: PropertyDraft = { title: title.trim(), description: description.trim(), price: Number(price), area: Number(area), area_unit: areaUnit, location: location.trim(), latitude: null, longitude: null, property_type: propertyType };
++    const validation = validatePropertyDraft(draft);
++    if (!user) { Alert.alert('Sign in required'); return; }
++    if (validation.length) { Alert.alert('Please check the form', validation.join('\n')); return; }
++    let created: { id: string } | null = null;
++    try {
++      setSaving(true); created = await createProperty(draft, user.id);
++      for (const image of images) await uploadPropertyImage(created.id, user.id, image.uri, image.mimeType ?? 'image/jpeg');
++      Alert.alert('Listing published', 'Your property is now visible in Discover.'); router.replace('/(app)/home');
++    } catch (error) {
++      const message = error instanceof Error ? error.message : 'Please try again.';
++      if (created) { Alert.alert('Listing created', `Your listing was saved, but photo upload failed: ${message}`, [{ text: 'View listing', onPress: () => router.replace({ pathname: '/(app)/property/[id]', params: { id: created!.id } }) }]); }
++      else Alert.alert('Could not publish', message);
++    }
++    finally { setSaving(false); }
++  }
++  return <ScrollView contentContainerStyle={styles.container}>
++    <Text style={styles.title}>Create a listing</Text><Text style={styles.subtitle}>Share property details with interested buyers.</Text>
++    <Text style={styles.label}>Listing title *</Text><TextInput value={title} onChangeText={setTitle} placeholder="e.g. 2-acre plot near Nashik" style={styles.input} maxLength={100}/>
++    <Text style={styles.label}>Description *</Text><TextInput value={description} onChangeText={setDescription} placeholder="Describe the property" style={[styles.input, styles.multiline]} multiline textAlignVertical="top"/>
++    <Text style={styles.label}>Price (INR) *</Text><TextInput value={price} onChangeText={setPrice} placeholder="Enter asking price" keyboardType="numeric" style={styles.input}/>
++    <Text style={styles.label}>Area *</Text><View style={styles.row}><TextInput value={area} onChangeText={setArea} placeholder="Area" keyboardType="numeric" style={[styles.input, { flex: 1 }]}/>{(['sqft','sqm','acre'] as const).map(unit => <Pressable key={unit} onPress={() => setAreaUnit(unit)} style={[styles.pill, areaUnit === unit && styles.pillActive]}><Text style={areaUnit === unit ? styles.pillActiveText : styles.pillText}>{unit}</Text></Pressable>)}</View>
++    <Text style={styles.label}>Location *</Text><TextInput value={location} onChangeText={setLocation} placeholder="Village, city, district, state" style={styles.input}/>
++    <Text style={styles.label}>Property type</Text><View style={styles.rowWrap}>{types.map(item => <Pressable key={item} onPress={() => setPropertyType(item)} style={[styles.pill, propertyType === item && styles.pillActive]}><Text style={propertyType === item ? styles.pillActiveText : styles.pillText}>{item}</Text></Pressable>)}</View>
++    <Text style={styles.label}>Photos (up to 8)</Text><Pressable onPress={chooseImages} style={styles.photoButton}><Text style={styles.photoButtonText}>＋ Add photos</Text></Pressable><ScrollView horizontal>{images.map((img, i) => <Image key={`${img.uri}-${i}`} source={{ uri: img.uri }} style={styles.thumb}/>)}</ScrollView>
++    <Pressable disabled={saving} onPress={submit} style={[styles.submit, saving && styles.disabled]}>{saving ? <ActivityIndicator color="#fff"/> : <Text style={styles.submitText}>Publish listing</Text>}</Pressable>
++  </ScrollView>;
++}
++const styles = StyleSheet.create({ container: { padding: 20, paddingBottom: 40, backgroundColor: '#f7f9f8' }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }, title: { fontSize: 26, fontWeight: '800', color: '#174b3c' }, subtitle: { color: '#75818a', marginTop: 5, marginBottom: 20 }, label: { color: '#2d3a42', fontWeight: '700', marginBottom: 7, marginTop: 12 }, input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce3e2', borderRadius: 10, padding: 13, marginBottom: 8 }, multiline: { minHeight: 110 }, row: { flexDirection: 'row', alignItems: 'center', gap: 8 }, rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, pill: { borderWidth: 1, borderColor: '#d5dfda', backgroundColor: '#fff', borderRadius: 20, paddingVertical: 8, paddingHorizontal: 12 }, pillActive: { backgroundColor: '#1e5a43', borderColor: '#1e5a43' }, pillText: { color: '#52645c', fontSize: 12 }, pillActiveText: { color: '#fff', fontSize: 12, fontWeight: '700' }, photoButton: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#8aa99b', borderRadius: 10, padding: 15, alignItems: 'center', backgroundColor: '#f0f6f2' }, photoButtonText: { color: '#235d43', fontWeight: '700' }, thumb: { width: 92, height: 92, borderRadius: 9, marginRight: 8, marginTop: 10 }, submit: { backgroundColor: '#1e5a43', borderRadius: 10, padding: 15, alignItems: 'center', marginTop: 24 }, submitText: { color: '#fff', fontWeight: '800' }, disabled: { opacity: 0.6 }, link: { color: '#1e5a43', marginTop: 12 } });
+diff --git a/app/(app)/edit-listing/[id].tsx b/app/(app)/edit-listing/[id].tsx
+new file mode 100644
+index 0000000..81e5fed
+--- /dev/null
++++ b/app/(app)/edit-listing/[id].tsx
+@@ -0,0 +1,97 @@
++import { useEffect, useState } from 'react';
++import {
++  ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text,
++  TextInput, View,
++} from 'react-native';
++import * as ImagePicker from 'expo-image-picker';
++import { router, useLocalSearchParams } from 'expo-router';
++import { useAuth } from '../../../src/features/auth/AuthProvider';
++import { getProperty, updateProperty, uploadPropertyImage } from '../../../src/features/marketplace/services/propertyService';
++import type { PropertyDraft, PropertyType } from '../../../src/features/marketplace/types';
++
++const propertyTypes: PropertyType[] = ['land', 'residential', 'commercial', 'agricultural', 'other'];
++type ExistingImage = { id: string; storage_path: string; public_url: string };
++
++
++export default function EditListingScreen() {
++  const { id } = useLocalSearchParams<{ id: string }>();
++  const { user } = useAuth();
++  const [draft, setDraft] = useState<PropertyDraft | null>(null);
++  const [existingImages, setExistingImages] = useState<ExistingImage[]>([]);
++  const [newImages, setNewImages] = useState<ImagePicker.ImagePickerAsset[]>([]);
++  const [loading, setLoading] = useState(true);
++  const [saving, setSaving] = useState(false);
++
++  useEffect(() => {
++    if (!id) return;
++    getProperty(id)
++      .then((property) => {
++        setDraft({
++          title: property.title,
++          description: property.description,
++          price: property.price,
++          area: property.area,
++          area_unit: property.area_unit,
++          location: property.location,
++          latitude: property.latitude,
++          longitude: property.longitude,
++          property_type: property.property_type,
++        });
++        setExistingImages((property.property_images ?? []).map((image) => ({
++          id: image.id,
++          storage_path: image.storage_path,
++          public_url: image.public_url,
++        })));
++      })
++      .catch((error) => Alert.alert('Load failed', error instanceof Error ? error.message : 'Unable to load'))
++      .finally(() => setLoading(false));
++  }, [id]);
++
++
++  async function chooseImages() {
++    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
++    if (!permission.granted) {
++      Alert.alert('Permission required', 'Allow photo library access to add listing images.');
++      return;
++    }
++    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.8 });
++    if (!result.canceled) setNewImages((previous) => [...previous, ...result.assets].slice(0, Math.max(0, 8 - existingImages.length)));
++  }
++
++  async function save() {
++    if (!draft || !id || !user) return;
++    try {
++      setSaving(true);
++      await updateProperty(id, draft);
++      for (const image of newImages) await uploadPropertyImage(id, user.id, image.uri, image.mimeType ?? 'image/jpeg');
++      Alert.alert('Saved', 'Your listing has been updated.');
++      router.replace({ pathname: '/(app)/property/[id]', params: { id } });
++    } catch (error) {
++      Alert.alert('Update failed', error instanceof Error ? error.message : 'Please try again');
++    } finally {
++      setSaving(false);
++    }
++  }
++
++  if (loading) return <View style={styles.center}><ActivityIndicator /></View>;
++  if (!draft) return <View style={styles.center}><Text>Listing could not be loaded.</Text></View>;
++  const change = <K extends keyof PropertyDraft>(key: K, value: PropertyDraft[K]) => setDraft((previous) => previous ? { ...previous, [key]: value } : previous);
++
++  return (
++    <ScrollView contentContainerStyle={styles.container}>
++      <Text style={styles.title}>Edit listing</Text>
++      <Text style={styles.label}>Title</Text><TextInput value={draft.title} onChangeText={(value) => change('title', value)} style={styles.input}/>
++      <Text style={styles.label}>Description</Text><TextInput value={draft.description} onChangeText={(value) => change('description', value)} multiline style={[styles.input, styles.multiline]}/>
++      <Text style={styles.label}>Price (INR)</Text><TextInput value={String(draft.price)} onChangeText={(value) => change('price', Number(value))} keyboardType="numeric" style={styles.input}/>
++      <Text style={styles.label}>Area</Text><View style={styles.row}><TextInput value={String(draft.area)} onChangeText={(value) => change('area', Number(value))} keyboardType="numeric" style={[styles.input, { flex: 1 }]}/>{(['sqft', 'sqm', 'acre'] as const).map((unit) => <Pressable key={unit} onPress={() => change('area_unit', unit)} style={[styles.pill, draft.area_unit === unit && styles.selected]}><Text style={draft.area_unit === unit ? styles.selectedText : styles.pillText}>{unit}</Text></Pressable>)}</View>
++      <Text style={styles.label}>Location</Text><TextInput value={draft.location} onChangeText={(value) => change('location', value)} style={styles.input}/>
++      <Text style={styles.label}>Photos</Text><Pressable onPress={chooseImages} style={styles.photoButton}><Text style={styles.photoButtonText}>＋ Add photos</Text></Pressable>
++      <ScrollView horizontal>{existingImages.map((image) => <Image key={image.id} source={{ uri: image.public_url }} style={styles.thumb}/>)}{newImages.map((image, index) => <Image key={`${image.uri}-${index}`} source={{ uri: image.uri }} style={styles.thumb}/>)}</ScrollView>
++      <Text style={styles.label}>Type</Text><View style={styles.wrap}>{propertyTypes.map((type) => <Pressable key={type} onPress={() => change('property_type', type)} style={[styles.pill, draft.property_type === type && styles.selected]}><Text style={draft.property_type === type ? styles.selectedText : styles.pillText}>{type}</Text></Pressable>)}</View>
++      <Pressable onPress={save} disabled={saving} style={[styles.save, saving && styles.disabled]}><Text style={styles.saveText}>{saving ? 'Saving…' : 'Save changes'}</Text></Pressable>
++    </ScrollView>
++  );
++}
++const styles = StyleSheet.create({
++  container: { padding: 20, backgroundColor: '#f7f9f8', paddingBottom: 40 }, center: { flex: 1, alignItems: 'center', justifyContent: 'center' }, title: { fontSize: 26, fontWeight: '800', color: '#174b3c' }, label: { fontWeight: '700', color: '#2e3b42', marginTop: 15, marginBottom: 7 }, input: { borderWidth: 1, borderColor: '#dce3e2', backgroundColor: '#fff', borderRadius: 9, padding: 13, marginBottom: 8 }, multiline: { minHeight: 100 }, row: { flexDirection: 'row', gap: 8, alignItems: 'center' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, pill: { borderWidth: 1, borderColor: '#d5dfda', backgroundColor: '#fff', borderRadius: 18, paddingVertical: 8, paddingHorizontal: 12 }, selected: { backgroundColor: '#1e5a43', borderColor: '#1e5a43' }, pillText: { color: '#52645c' }, selectedText: { color: '#fff', fontWeight: '700' }, photoButton: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#8aa99b', borderRadius: 10, padding: 15, alignItems: 'center', backgroundColor: '#f0f6f2' }, photoButtonText: { color: '#235d43', fontWeight: '700' }, thumb: { width: 92, height: 92, borderRadius: 9, marginRight: 8, marginTop: 10 }, save: { backgroundColor: '#1e5a43', borderRadius: 10, padding: 15, alignItems: 'center', marginTop: 24 }, saveText: { color: '#fff', fontWeight: '800' }, disabled: { opacity: 0.6 },
++});
+diff --git a/app/(app)/home.tsx b/app/(app)/home.tsx
+index b4f15a4..6256217 100644
+--- a/app/(app)/home.tsx
++++ b/app/(app)/home.tsx
+@@ -1,60 +1,54 @@
+-import { View, Text, Button, Alert, StyleSheet } from 'react-native';
++import { useCallback, useEffect, useState } from 'react';
++import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+ import { router } from 'expo-router';
+ import { useAuth } from '../../src/features/auth/AuthProvider';
+ import { signOut } from '../../src/features/auth/authService';
++import PropertyCard from '../../src/features/marketplace/components/PropertyCard';
++import { listProperties } from '../../src/features/marketplace/services/propertyService';
++import type { PropertyListing } from '../../src/features/marketplace/types';
+ 
+-export default function HomeScreen() {
+-  const { user, profile } = useAuth();
+ 
+-  async function handleLogout() {
+-    try {
+-      await signOut();
+-      router.replace('/(auth)/login');
+-    } catch (error) {
+-      const message =
+-        error instanceof Error ? error.message : 'Unable to log out';
+-
+-      Alert.alert('Logout failed', message);
+-    }
++export default function DiscoverScreen() {
++  const { profile } = useAuth();
++  const [properties, setProperties] = useState<PropertyListing[]>([]);
++  const [search, setSearch] = useState('');
++  const [type, setType] = useState('all');
++  const [loading, setLoading] = useState(true);
++  const [refreshing, setRefreshing] = useState(false);
++  const [error, setError] = useState('');
++  const load = useCallback(async () => {
++    try { setError(''); setProperties(await listProperties({ search, propertyType: type })); }
++    catch (e) { setError(e instanceof Error ? e.message : 'Could not load listings.'); }
++    finally { setLoading(false); setRefreshing(false); }
++  }, [search, type]);
++  useEffect(() => { load(); }, [load]);
++  async function logout() {
++    try { await signOut(); router.replace('/(auth)/login'); }
++    catch (e) { Alert.alert('Logout failed', e instanceof Error ? e.message : 'Unable to log out'); }
+   }
+-
+   return (
+-    <View style={styles.container}>
+-      <Text style={styles.title}>LandConnect</Text>
+-      <Text style={styles.welcome}>
+-        Welcome, {profile?.full_name ?? 'User'}
+-      </Text>
+-
+-      <Text style={styles.info}>Email: {user?.email}</Text>
+-      <Text style={styles.info}>Role: {profile?.role ?? 'Loading...'}</Text>
+-
+-      <View style={styles.button}>
+-        <Button title="Logout" onPress={handleLogout} />
++    <View style={styles.screen}>
++      <View style={styles.header}>
++        <View><Text style={styles.brand}>LandConnect</Text><Text style={styles.greeting}>Hello, {profile?.full_name?.split(' ')[0] ?? 'there'}</Text></View>
++        <Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.headerButton}><Text style={styles.headerButtonText}>My listings</Text></Pressable>
++      </View>
++      <TextInput value={search} onChangeText={setSearch} placeholder="Search by title or location" style={styles.search} returnKeyType="search" />
++      <View style={styles.filters}>
++        {['all', 'land', 'residential', 'commercial', 'agricultural'].map((item) => (
++          <Pressable key={item} onPress={() => setType(item)} style={[styles.filter, type === item && styles.filterActive]}><Text style={[styles.filterText, type === item && styles.filterTextActive]}>{item === 'all' ? 'All' : item[0].toUpperCase() + item.slice(1)}</Text></Pressable>
++        ))}
++      </View>
++      {loading ? <View style={styles.center}><ActivityIndicator size="large" /><Text style={styles.muted}>Loading properties…</Text></View> : error ? <View style={styles.center}><Text style={styles.error}>{error}</Text><Pressable onPress={load}><Text style={styles.retry}>Try again</Text></Pressable></View> :
++        <FlatList data={properties} keyExtractor={(item) => item.id} renderItem={({ item }) => <PropertyCard property={item} onPress={() => router.push({ pathname: '/(app)/property/[id]', params: { id: item.id } })} />} contentContainerStyle={properties.length ? styles.list : styles.emptyList} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />} ListEmptyComponent={<View style={styles.center}><Text style={styles.emptyTitle}>No properties found</Text><Text style={styles.muted}>Try a different search or filter.</Text></View>} />}
++      <View style={styles.bottomBar}>
++        <Pressable onPress={() => router.replace('/(app)/home')} style={styles.bottomItem}><Text style={styles.bottomActive}>Discover</Text></Pressable>
++        {(profile?.role === 'seller' || profile?.role === 'broker') && <Pressable onPress={() => router.push('/(app)/create-listing')} style={styles.addButton}><Text style={styles.addButtonText}>＋ Sell property</Text></Pressable>}
++        <Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.bottomItem}><Text style={styles.bottomText}>My listings</Text></Pressable>
++        <Pressable onPress={logout} style={styles.bottomItem}><Text style={styles.bottomText}>Log out</Text></Pressable>
+       </View>
+     </View>
+   );
+ }
+-
+ const styles = StyleSheet.create({
+-  container: {
+-    flex: 1,
+-    justifyContent: 'center',
+-    padding: 24,
+-    backgroundColor: '#ffffff',
+-  },
+-  title: {
+-    fontSize: 30,
+-    fontWeight: 'bold',
+-  },
+-  welcome: {
+-    marginTop: 24,
+-    fontSize: 20,
+-  },
+-  info: {
+-    marginTop: 12,
+-    fontSize: 16,
+-  },
+-  button: {
+-    marginTop: 32,
+-  },
++  screen: { flex: 1, backgroundColor: '#f6f8f7', paddingTop: 10 }, header: { paddingHorizontal: 18, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, brand: { fontSize: 24, fontWeight: '800', color: '#174b3d' }, greeting: { marginTop: 3, color: '#6c7882' }, headerButton: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 9, backgroundColor: '#e8f2ed' }, headerButtonText: { color: '#205744', fontWeight: '700' }, search: { marginHorizontal: 16, padding: 13, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e0e5e8', borderRadius: 10, marginBottom: 10 }, filters: { flexDirection: 'row', gap: 7, paddingHorizontal: 16, paddingBottom: 12 }, filter: { borderRadius: 18, borderWidth: 1, borderColor: '#d6dedb', paddingHorizontal: 10, paddingVertical: 7, backgroundColor: '#fff' }, filterActive: { backgroundColor: '#1f5d46', borderColor: '#1f5d46' }, filterText: { color: '#50605b', fontSize: 12 }, filterTextActive: { color: '#fff', fontWeight: '700' }, list: { paddingHorizontal: 16, paddingBottom: 110 }, emptyList: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 110 }, center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }, muted: { color: '#75818b' }, error: { color: '#b42318', textAlign: 'center', paddingHorizontal: 20 }, retry: { color: '#1f5d46', fontWeight: '700' }, emptyTitle: { fontWeight: '700', fontSize: 18, color: '#29343c' }, bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', borderTopWidth: 1, borderColor: '#e4e8e9', paddingHorizontal: 8, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }, bottomItem: { paddingVertical: 6, paddingHorizontal: 4 }, bottomText: { fontSize: 11, color: '#6a747d' }, bottomActive: { fontSize: 11, color: '#1f5d46', fontWeight: '800' }, addButton: { backgroundColor: '#1f5d46', paddingVertical: 10, paddingHorizontal: 13, borderRadius: 9 }, addButtonText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+ });
+diff --git a/app/(app)/my-listings.tsx b/app/(app)/my-listings.tsx
+new file mode 100644
+index 0000000..aa2d79c
+--- /dev/null
++++ b/app/(app)/my-listings.tsx
+@@ -0,0 +1,125 @@
++import { useCallback, useEffect, useState } from 'react';
++import {
++  ActivityIndicator,
++  Alert,
++  FlatList,
++  Pressable,
++  RefreshControl,
++  StyleSheet,
++  Text,
++  View,
++} from 'react-native';
++import { router } from 'expo-router';
++import { useAuth } from '../../src/features/auth/AuthProvider';
++import PropertyCard from '../../src/features/marketplace/components/PropertyCard';
++import {
++  listMyProperties,
++  setPropertyStatus,
++} from '../../src/features/marketplace/services/propertyService';
++import type { PropertyListing } from '../../src/features/marketplace/types';
++
++
++export default function MyListingsScreen() {
++  const { user } = useAuth();
++  const [items, setItems] = useState<PropertyListing[]>([]);
++  const [loading, setLoading] = useState(true);
++  const [refreshing, setRefreshing] = useState(false);
++  const [error, setError] = useState('');
++
++
++  const load = useCallback(async () => {
++    if (!user) return;
++    try {
++      setError('');
++      setItems(await listMyProperties(user.id));
++    } catch (e) {
++      setError(e instanceof Error ? e.message : 'Unable to load your listings');
++    } finally {
++      setLoading(false);
++      setRefreshing(false);
++    }
++  }, [user]);
++  useEffect(() => { load(); }, [load]);
++
++
++  function changeStatus(item: PropertyListing) {
++    const next = item.status === 'active' ? 'inactive' : 'active';
++    Alert.alert(
++      `${next === 'active' ? 'Reactivate' : 'Pause'} listing?`,
++      `This listing will be ${next === 'active' ? 'visible' : 'hidden'} in Discover.`,
++      [
++        { text: 'Cancel', style: 'cancel' },
++        {
++          text: 'Confirm',
++          onPress: async () => {
++            try {
++              await setPropertyStatus(item.id, next);
++              await load();
++            } catch (e) {
++              Alert.alert('Update failed', e instanceof Error ? e.message : 'Please try again');
++            }
++          },
++        },
++      ],
++    );
++  }
++
++
++  return (
++    <View style={styles.screen}>
++      <View style={styles.header}>
++        <Pressable onPress={() => router.back()}><Text style={styles.link}>‹ Discover</Text></Pressable>
++        <Text style={styles.title}>My listings</Text>
++        <Pressable onPress={() => router.push('/(app)/create-listing')} style={styles.add}><Text style={styles.addText}>＋ Create</Text></Pressable>
++      </View>
++      {loading ? (
++        <View style={styles.center}><ActivityIndicator size="large" /></View>
++      ) : error ? (
++        <View style={styles.center}><Text style={styles.error}>{error}</Text><Pressable onPress={load}><Text style={styles.link}>Try again</Text></Pressable></View>
++      ) : (
++        <FlatList
++          data={items}
++          keyExtractor={(item) => item.id}
++          contentContainerStyle={items.length ? styles.list : styles.empty}
++          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
++          ListEmptyComponent={
++            <View style={styles.center}>
++              <Text style={styles.emptyTitle}>You haven't listed a property yet</Text>
++              <Text style={styles.muted}>Create your first listing to reach buyers.</Text>
++              <Pressable onPress={() => router.push('/(app)/create-listing')} style={styles.create}><Text style={styles.addText}>Create listing</Text></Pressable>
++            </View>
++          }
++          renderItem={({ item }) => (
++            <View>
++              <PropertyCard property={item} onPress={() => router.push({ pathname: '/(app)/property/[id]', params: { id: item.id } })} />
++              <View style={styles.row}>
++                <Text style={styles.status}>Status: {item.status}</Text>
++                {item.status !== 'sold' && <Pressable onPress={() => changeStatus(item)} style={styles.statusButton}><Text style={styles.statusButtonText}>{item.status === 'active' ? 'Pause' : 'Activate'}</Text></Pressable>}
++                <Pressable onPress={() => router.push({ pathname: '/(app)/edit-listing/[id]', params: { id: item.id } })} style={styles.statusButton}><Text style={styles.statusButtonText}>Edit</Text></Pressable>
++              </View>
++            </View>
++          )}
++        />
++      )}
++    </View>
++  );
++}
++const styles = StyleSheet.create({
++  screen: { flex: 1, backgroundColor: '#f6f8f7' },
++  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 },
++  title: { fontSize: 21, fontWeight: '800', color: '#174b3d' },
++  link: { color: '#205c43', fontWeight: '700' },
++  add: { backgroundColor: '#1e5a43', borderRadius: 8, padding: 10 },
++  addText: { color: '#fff', fontWeight: '700' },
++  list: { padding: 16, paddingBottom: 30 },
++  empty: { flexGrow: 1 },
++  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20 },
++  emptyTitle: { fontWeight: '800', fontSize: 18, textAlign: 'center', color: '#2c393f' },
++  muted: { color: '#718089', textAlign: 'center' },
++  create: { backgroundColor: '#1e5a43', borderRadius: 8, padding: 12, marginTop: 10 },
++  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -8, marginBottom: 14 },
++  status: { fontSize: 12, color: '#65727b' },
++  statusButton: { borderColor: '#cbd7d0', borderWidth: 1, borderRadius: 7, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#fff' },
++  statusButtonText: { color: '#27563f', fontWeight: '700', fontSize: 12 },
++  error: { color: '#b42318' },
++});
+diff --git a/app/(app)/property/[id].tsx b/app/(app)/property/[id].tsx
+new file mode 100644
+index 0000000..f298759
+--- /dev/null
++++ b/app/(app)/property/[id].tsx
+@@ -0,0 +1,26 @@
++import { useEffect, useState } from 'react';
++import { ActivityIndicator, Alert, Image, ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
++import { router, useLocalSearchParams } from 'expo-router';
++import { useAuth } from '../../../src/features/auth/AuthProvider';
++import { getProperty } from '../../../src/features/marketplace/services/propertyService';
++import type { PropertyListing } from '../../../src/features/marketplace/types';
++export default function PropertyDetailScreen() {
++  const { id } = useLocalSearchParams<{ id: string }>(); const { user } = useAuth();
++  const [property, setProperty] = useState<PropertyListing | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
++  useEffect(() => { if (!id) return; getProperty(id).then(setProperty).catch(e => setError(e instanceof Error ? e.message : 'Unable to load property')).finally(() => setLoading(false)); }, [id]);
++  if (loading) return <View style={styles.center}><ActivityIndicator size="large"/></View>;
++  if (error || !property) return <View style={styles.center}><Text>{error || 'Property not found'}</Text><Pressable onPress={() => router.back()}><Text style={styles.link}>Go back</Text></Pressable></View>;
++  const isOwner = user?.id === property.owner_id;
++  const images = property.property_images?.slice().sort((a,b) => a.sort_order - b.sort_order) ?? [];
++  return <ScrollView style={styles.screen}>
++    <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.link}>‹ Back to Discover</Text></Pressable>
++    {images.length ? <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>{images.map(image => <Image key={image.id} source={{ uri: image.public_url }} style={styles.heroImage}/>)}</ScrollView> : <View style={styles.heroPlaceholder}><Text style={styles.placeholder}>LandConnect</Text></View>}
++    <View style={styles.content}><Text style={styles.price}>₹ {property.price.toLocaleString('en-IN')}</Text><Text style={styles.title}>{property.title}</Text><Text style={styles.location}>⌖ {property.location}</Text>
++      <View style={styles.stats}><View><Text style={styles.statValue}>{property.area.toLocaleString('en-IN')} {property.area_unit}</Text><Text style={styles.statLabel}>Area</Text></View><View><Text style={styles.statValue}>{property.property_type}</Text><Text style={styles.statLabel}>Type</Text></View><View><Text style={styles.statValue}>{property.status}</Text><Text style={styles.statLabel}>Status</Text></View></View>
++      <Text style={styles.sectionTitle}>About this property</Text><Text style={styles.description}>{property.description}</Text>
++      {isOwner && <Pressable onPress={() => router.push({ pathname: '/(app)/edit-listing/[id]', params: { id: property.id } })} style={styles.editButton}><Text style={styles.editText}>Edit listing</Text></Pressable>}
++      {!isOwner && <View style={styles.contactNote}><Text style={styles.contactTitle}>Interested in this property?</Text><Text style={styles.contactText}>Contact details and messaging will be available in a later release.</Text></View>}
++    </View>
++  </ScrollView>;
++}
++const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#fff' }, center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }, back: { padding: 16 }, link: { color: '#205c43', fontWeight: '700' }, heroImage: { width: 360, height: 260, backgroundColor: '#e6ece9' }, heroPlaceholder: { height: 240, backgroundColor: '#e6ece9', alignItems: 'center', justifyContent: 'center' }, placeholder: { color: '#82908a', fontSize: 22 }, content: { padding: 20 }, price: { fontSize: 26, fontWeight: '900', color: '#1c5540' }, title: { fontSize: 22, fontWeight: '800', color: '#1d2930', marginTop: 8 }, location: { color: '#66737b', marginTop: 8 }, stats: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 18, backgroundColor: '#f4f8f5', borderRadius: 12, marginTop: 18 }, statValue: { fontWeight: '700', color: '#2b4538', textAlign: 'center' }, statLabel: { fontSize: 11, color: '#78847d', marginTop: 5, textAlign: 'center' }, sectionTitle: { fontSize: 18, fontWeight: '800', marginTop: 22, marginBottom: 8 }, description: { lineHeight: 22, color: '#4d5961' }, editButton: { marginTop: 24, backgroundColor: '#1e5a43', borderRadius: 10, padding: 14, alignItems: 'center' }, editText: { color: '#fff', fontWeight: '800' }, contactNote: { marginTop: 24, backgroundColor: '#f3f6f5', borderRadius: 10, padding: 14 }, contactTitle: { fontWeight: '700', color: '#234d3a' }, contactText: { color: '#67747c', marginTop: 5, lineHeight: 20 } });
+diff --git a/app/index.tsx b/app/index.tsx
+index ae65054..1252f46 100644
+--- a/app/index.tsx
++++ b/app/index.tsx
+@@ -1,41 +1,8 @@
+-import { View, Text, Button, StyleSheet } from 'react-native';
+-import { router } from 'expo-router';
+-
++import { ActivityIndicator, View } from 'react-native';
++import { Redirect } from 'expo-router';
++import { useAuth } from '../src/features/auth/AuthProvider';
+ export default function Index() {
+-  return (
+-    <View style={styles.container}>
+-      <Text style={styles.title}>LandConnect</Text>
+-      <Text>Routing diagnostic screen</Text>
+-
+-      <Button
+-        title="Open Login"
+-        onPress={() => router.push('/(auth)/login')}
+-      />
+-
+-      <View style={styles.spacer} />
+-
+-      <Button
+-        title="Open Signup"
+-        onPress={() => router.push('/(auth)/signup')}
+-      />
+-    </View>
+-  );
++  const { session, loading } = useAuth();
++  if (loading) return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator size="large" /></View>;
++  return <Redirect href={session ? '/(app)/home' : '/(auth)/login'} />;
+ }
+-
+-const styles = StyleSheet.create({
+-  container: {
+-    flex: 1,
+-    justifyContent: 'center',
+-    alignItems: 'center',
+-    padding: 24,
+-    gap: 20,
+-    backgroundColor: '#fff',
+-  },
+-  title: {
+-    fontSize: 32,
+-    fontWeight: 'bold',
+-  },
+-  spacer: {
+-    height: 8,
+-  },
+-});
+diff --git a/package.json b/package.json
+index 995800e..58e9a15 100644
+--- a/package.json
++++ b/package.json
+@@ -13,6 +13,7 @@
+     "expo-font": "~58.0.12",
+     "expo-glass-effect": "~58.0.5",
+     "expo-image": "~58.0.18",
++    "expo-image-picker": "~58.0.10",
+     "expo-linking": "~58.0.17",
+     "expo-router": "~58.0.32",
+     "expo-splash-screen": "~58.0.14",
+diff --git a/src/features/app/__tests__/home.test.tsx b/src/features/app/__tests__/home.test.tsx
+index d1ce540..4af3319 100644
+--- a/src/features/app/__tests__/home.test.tsx
++++ b/src/features/app/__tests__/home.test.tsx
+@@ -1,86 +1,36 @@
+ import React from 'react';
+ import { render, fireEvent, waitFor } from '@testing-library/react-native';
+-
++const mockPush = jest.fn();
+ const mockReplace = jest.fn();
+-const mockSignOut = jest.fn();
+ const mockUseAuth = jest.fn();
++const mockListProperties = jest.fn();
+ 
+-jest.mock('expo-router', () => ({
+-  router: {
+-    replace: (...args: any[]) => mockReplace(...args),
+-  },
+-}));
+-
+-jest.mock('../../auth/AuthProvider', () => ({
+-  useAuth: () => mockUseAuth(),
+-}));
+-
+-jest.mock('../../auth/authService', () => ({
+-  signOut: (...args: any[]) => mockSignOut(...args),
+-}));
++jest.mock('expo-router', () => ({ router: { push: (...args: any[]) => mockPush(...args), replace: (...args: any[]) => mockReplace(...args) } }));
++jest.mock('../../auth/AuthProvider', () => ({ useAuth: () => mockUseAuth() }));
++jest.mock('../../auth/authService', () => ({ signOut: jest.fn() }));
++jest.mock('../../marketplace/services/propertyService', () => ({ listProperties: (...args: any[]) => mockListProperties(...args) }));
++import DiscoverScreen from '../../../../app/(app)/home';
+ 
+-import HomeScreen from '../../../../app/(app)/home';
+-
+-describe('HomeScreen', () => {
+-  beforeEach(async () => {
++describe('DiscoverScreen', () => {
++  beforeEach(() => {
+     jest.clearAllMocks();
+-
+-    mockUseAuth.mockReturnValue({
+-      user: {
+-        email: 'test@example.com',
+-      },
+-      profile: {
+-        full_name: 'Test User',
+-        role: 'buyer',
+-      },
+-    });
++    mockUseAuth.mockReturnValue({ user: { email: 'test@example.com', id: 'user-1' }, profile: { full_name: 'Test User', role: 'seller' } });
++    mockListProperties.mockResolvedValue([]);
+   });
+-
+-  it('renders user profile information', async () => {
+-    const { getByText } = await render(<HomeScreen />);
+-
++  it('renders LandConnect and discover controls', async () => {
++    const { getByText, getByPlaceholderText } = render(<DiscoverScreen />);
+     expect(getByText('LandConnect')).toBeTruthy();
+-    expect(getByText('Welcome, Test User')).toBeTruthy();
+-    expect(getByText('Email: test@example.com')).toBeTruthy();
+-    expect(getByText('Role: buyer')).toBeTruthy();
+-  });
+-
+-  it('shows fallback name and role when profile is missing', async () => {
+-    mockUseAuth.mockReturnValue({
+-      user: { email: 'test@example.com' },
+-      profile: null,
+-    });
+-
+-    const { getByText } = await render(<HomeScreen />);
+-
+-    expect(getByText('Welcome, User')).toBeTruthy();
+-    expect(getByText('Role: Loading...')).toBeTruthy();
++    expect(getByPlaceholderText('Search by title or location')).toBeTruthy();
++    expect(getByText(/Sell property/)).toBeTruthy();
++    await waitFor(() => expect(mockListProperties).toHaveBeenCalled());
+   });
+-
+-  it('logs out and navigates to login', async () => {
+-    mockSignOut.mockResolvedValue(undefined);
+-
+-    const { getByText } = await render(<HomeScreen />);
+-
+-    fireEvent.press(getByText('Logout'));
+-
+-    await waitFor(async () => {
+-      expect(mockSignOut).toHaveBeenCalled();
+-      expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+-    });
++  it('shows an empty state when no properties match', async () => {
++    const { getByText } = render(<DiscoverScreen />);
++    await waitFor(() => expect(getByText('No properties found')).toBeTruthy());
+   });
+-
+-  it('handles logout failure without navigating', async () => {
+-    mockSignOut.mockRejectedValue(new Error('Logout failed'));
+-
+-    const { getByText } = await render(<HomeScreen />);
+-
+-    fireEvent.press(getByText('Logout'));
+-
+-    await waitFor(async () => {
+-      expect(mockSignOut).toHaveBeenCalled();
+-    });
+-
+-    expect(mockReplace).not.toHaveBeenCalled();
++  it('opens my listings from the header', async () => {
++    const { getAllByText } = render(<DiscoverScreen />);
++    fireEvent.press(getAllByText('My listings')[0]);
++    expect(mockPush).toHaveBeenCalledWith('/(app)/my-listings');
+   });
+ });
+diff --git a/src/features/marketplace/__tests__/propertyService.test.ts b/src/features/marketplace/__tests__/propertyService.test.ts
+new file mode 100644
+index 0000000..62a238e
+--- /dev/null
++++ b/src/features/marketplace/__tests__/propertyService.test.ts
+@@ -0,0 +1,10 @@
++jest.mock('../../../lib/supabase', () => ({ supabase: { from: jest.fn(), storage: { from: jest.fn() } } }));
++import { validatePropertyDraft } from '../services/propertyService';
++import type { PropertyDraft } from '../types';
++const valid: PropertyDraft = { title: 'Plot near Pune', description: 'Open plot suitable for development.', price: 2500000, area: 1200, area_unit: 'sqft', location: 'Pune, Maharashtra', latitude: null, longitude: null, property_type: 'land' };
++describe('validatePropertyDraft', () => {
++  it('accepts a complete valid listing', () => { expect(validatePropertyDraft(valid)).toEqual([]); });
++  it('requires title, location, and description', () => { expect(validatePropertyDraft({ ...valid, title: ' ', location: '', description: '' })).toEqual(['Title is required', 'Location is required', 'Description is required']); });
++  it('rejects non-positive or invalid prices', () => { expect(validatePropertyDraft({ ...valid, price: 0 })).toContain('Price must be greater than zero'); expect(validatePropertyDraft({ ...valid, price: Number.NaN })).toContain('Price must be greater than zero'); });
++  it('rejects non-positive areas', () => { expect(validatePropertyDraft({ ...valid, area: -2 })).toContain('Area must be greater than zero'); });
++});
+diff --git a/src/features/marketplace/components/PropertyCard.tsx b/src/features/marketplace/components/PropertyCard.tsx
+new file mode 100644
+index 0000000..58e053f
+--- /dev/null
++++ b/src/features/marketplace/components/PropertyCard.tsx
+@@ -0,0 +1,29 @@
++import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
++import type { PropertyListing } from '../types';
++
++export default function PropertyCard({ property, onPress }: { property: PropertyListing; onPress: () => void }) {
++  const cover = property.property_images?.slice().sort((a, b) => a.sort_order - b.sort_order)[0]?.public_url;
++  return (
++    <Pressable accessibilityRole="button" onPress={onPress} style={styles.card}>
++      {cover ? <Image source={{ uri: cover }} style={styles.image} /> : <View style={[styles.image, styles.placeholder]}><Text style={styles.placeholderText}>LandConnect</Text></View>}
++      <View style={styles.content}>
++        <Text style={styles.price}>₹ {property.price.toLocaleString('en-IN')}</Text>
++        <Text style={styles.title} numberOfLines={2}>{property.title}</Text>
++        <Text style={styles.meta}>{property.area.toLocaleString('en-IN')} {property.area_unit} · {property.location}</Text>
++        <Text style={styles.type}>{property.property_type.replace('_', ' ').toUpperCase()}</Text>
++      </View>
++    </Pressable>
++  );
++}
++
++const styles = StyleSheet.create({
++  card: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e4e7eb', overflow: 'hidden', marginBottom: 14 },
++  image: { width: '100%', height: 190, backgroundColor: '#e8eef2' },
++  placeholder: { alignItems: 'center', justifyContent: 'center' },
++  placeholderText: { color: '#82909c', fontSize: 18, fontWeight: '600' },
++  content: { padding: 14, gap: 6 },
++  price: { color: '#173e35', fontWeight: '800', fontSize: 21 },
++  title: { fontSize: 17, fontWeight: '700', color: '#18212b' },
++  meta: { color: '#687582', fontSize: 13 },
++  type: { color: '#386b59', fontSize: 11, fontWeight: '700', marginTop: 2 },
++});
+diff --git a/src/features/marketplace/services/propertyService.ts b/src/features/marketplace/services/propertyService.ts
+new file mode 100644
+index 0000000..369095f
+--- /dev/null
++++ b/src/features/marketplace/services/propertyService.ts
+@@ -0,0 +1,91 @@
++import { supabase } from '../../../lib/supabase';
++import type { PropertyDraft, PropertyListing } from '../types';
++
++
++export type ListingFilters = { search?: string; propertyType?: string };
++
++
++export function validatePropertyDraft(draft: Partial<PropertyDraft>): string[] {
++  const errors: string[] = [];
++  if (!draft.title?.trim()) errors.push('Title is required');
++  if (!draft.location?.trim()) errors.push('Location is required');
++  if (!draft.description?.trim()) errors.push('Description is required');
++  if (typeof draft.price !== 'number' || !Number.isFinite(draft.price) || draft.price <= 0) errors.push('Price must be greater than zero');
++  if (typeof draft.area !== 'number' || !Number.isFinite(draft.area) || draft.area <= 0) errors.push('Area must be greater than zero');
++  return errors;
++}
++
++
++export async function listProperties(filters: ListingFilters = {}) {
++  let query = supabase.from('properties').select('*, property_images(*)').eq('status', 'active').order('created_at', { ascending: false });
++  const search = filters.search?.trim().replace(/[(),.%_\"']/g, '');
++  if (search) query = query.or(`title.ilike.%${search}%,location.ilike.%${search}%`);
++  if (filters.propertyType && filters.propertyType !== 'all') query = query.eq('property_type', filters.propertyType);
++  const { data, error } = await query;
++  if (error) throw error;
++  return (data ?? []) as PropertyListing[];
++}
++
++
++export async function getProperty(propertyId: string) {
++  const { data, error } = await supabase.from('properties').select('*, property_images(*)').eq('id', propertyId).single();
++  if (error) throw error;
++  return data as PropertyListing;
++}
++
++
++export async function listMyProperties(ownerId: string) {
++  const { data, error } = await supabase.from('properties').select('*, property_images(*)').eq('owner_id', ownerId).order('created_at', { ascending: false });
++  if (error) throw error;
++  return (data ?? []) as PropertyListing[];
++}
++
++
++export async function createProperty(draft: PropertyDraft, ownerId: string) {
++  const validationErrors = validatePropertyDraft(draft);
++  if (validationErrors.length) throw new Error(validationErrors.join('\n'));
++  const { data, error } = await supabase.from('properties').insert({ ...draft, owner_id: ownerId }).select().single();
++  if (error) throw error;
++  return data as PropertyListing;
++}
++
++
++export async function updateProperty(propertyId: string, draft: PropertyDraft) {
++  const validationErrors = validatePropertyDraft(draft);
++  if (validationErrors.length) throw new Error(validationErrors.join('\n'));
++  const { data, error } = await supabase.from('properties').update(draft).eq('id', propertyId).select().single();
++  if (error) throw error;
++  return data as PropertyListing;
++}
++
++
++export async function setPropertyStatus(propertyId: string, status: PropertyListing['status']) {
++  const { data, error } = await supabase.from('properties').update({ status }).eq('id', propertyId).select().single();
++  if (error) throw error;
++  return data as PropertyListing;
++}
++
++
++export async function uploadPropertyImage(propertyId: string, ownerId: string, uri: string, mimeType = 'image/jpeg') {
++  const response = await fetch(uri);
++  const body = await response.arrayBuffer();
++  const extension = mimeType.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
++  const storagePath = `${ownerId}/${propertyId}/${Date.now()}.${extension}`;
++  const { error: uploadError } = await supabase.storage.from('landconnect-property-images').upload(storagePath, body, { contentType: mimeType, upsert: false });
++  if (uploadError) throw uploadError;
++  const { data: urlData } = supabase.storage.from('landconnect-property-images').getPublicUrl(storagePath);
++  const { data, error } = await supabase.from('property_images').insert({ property_id: propertyId, storage_path: storagePath, public_url: urlData.publicUrl }).select().single();
++  if (error) {
++    await supabase.storage.from('landconnect-property-images').remove([storagePath]);
++    throw error;
++  }
++  return data;
++}
++
++
++export async function deletePropertyImage(imageId: string, storagePath: string) {
++  const { error: rowError } = await supabase.from('property_images').delete().eq('id', imageId);
++  if (rowError) throw rowError;
++  const { error } = await supabase.storage.from('landconnect-property-images').remove([storagePath]);
++  if (error) throw error;
++}
+diff --git a/src/features/marketplace/types.ts b/src/features/marketplace/types.ts
+new file mode 100644
+index 0000000..177029c
+--- /dev/null
++++ b/src/features/marketplace/types.ts
+@@ -0,0 +1,30 @@
++export type PropertyStatus = 'active' | 'sold' | 'inactive';
++export type PropertyType = 'land' | 'residential' | 'commercial' | 'agricultural' | 'other';
++
++export type PropertyImage = {
++  id: string;
++  property_id: string;
++  storage_path: string;
++  public_url: string;
++  sort_order: number;
++};
++
++export type PropertyListing = {
++  id: string;
++  owner_id: string;
++  title: string;
++  description: string;
++  price: number;
++  area: number;
++  area_unit: 'sqft' | 'sqm' | 'acre';
++  location: string;
++  latitude: number | null;
++  longitude: number | null;
++  property_type: PropertyType;
++  status: PropertyStatus;
++  created_at: string;
++  updated_at: string;
++  property_images?: PropertyImage[];
++};
++
++export type PropertyDraft = Omit<PropertyListing, 'id' | 'owner_id' | 'status' | 'created_at' | 'updated_at' | 'property_images'>;
+diff --git a/supabase/README.md b/supabase/README.md
+new file mode 100644
+index 0000000..33f0588
+--- /dev/null
++++ b/supabase/README.md
+@@ -0,0 +1,30 @@
++# LandConnect Marketplace
++
++## Database setup
++
++Apply `migrations/202611240001_marketplace.sql` to the Supabase project (Supabase CLI migration workflow or SQL Editor). It creates:
++
++- `properties` and `property_images`
++- `favorites` (schema and owner-only access; UI is not included yet)
++- row-level security policies
++- the public `landconnect-property-images` storage bucket and its upload/delete policies
++
++The migration assumes the existing `public.profiles` table has `id` and `role`, with role values `buyer`, `seller`, and `broker`. It does not change authentication or profile-role assignment.
++
++
++## Roles
++
++Only profiles with `seller` or `broker` roles can create listings. Buyers can view active listings but cannot create them. Existing profile role protections are intentionally not changed; use the project's approved role-administration process when testing seller/broker accounts.
++
++
++## Tests
++
++Run `npm test` and `npm run typecheck` after installing dependencies. Marketplace validation tests cover required fields and positive numeric values. Supabase RLS and Storage policies should also be verified against a Supabase test project before deployment.
++
++
++## Current scope / limitations
++
++- Listing search is title/location text filtering; no geocoding or map view is included.
++- Photos are uploaded to Supabase Storage and associated with a listing. The UI allows adding photos during create/edit, but existing photos cannot yet be removed from the edit form.
++- Favorites table and policies are prepared, but the favorites UI is not included.
++- Messaging, contact exchange, and calls are not included in this marketplace patch.
+diff --git a/supabase/migrations/202611240001_marketplace.sql b/supabase/migrations/202611240001_marketplace.sql
+new file mode 100644
+index 0000000..416bd03
+--- /dev/null
++++ b/supabase/migrations/202611240001_marketplace.sql
+@@ -0,0 +1,82 @@
++-- LandConnect marketplace tables, access policies, and image storage.
++create extension if not exists pgcrypto;
++
++
++create table if not exists public.properties (
++  id uuid primary key default gen_random_uuid(),
++  owner_id uuid not null references public.profiles(id) on delete cascade,
++  title text not null check (char_length(trim(title)) between 1 and 100),
++  description text not null,
++  price numeric(14,2) not null check (price > 0),
++  area numeric(14,2) not null check (area > 0),
++  area_unit text not null default 'sqft' check (area_unit in ('sqft', 'sqm', 'acre')),
++  location text not null,
++  latitude double precision,
++  longitude double precision,
++  property_type text not null check (property_type in ('land', 'residential', 'commercial', 'agricultural', 'other')),
++  status text not null default 'active' check (status in ('active', 'sold', 'inactive')),
++  created_at timestamptz not null default now(),
++  updated_at timestamptz not null default now()
++);
++create index if not exists properties_status_created_idx on public.properties(status, created_at desc);
++create index if not exists properties_owner_idx on public.properties(owner_id);
++create index if not exists properties_type_idx on public.properties(property_type);
++
++create table if not exists public.property_images (
++  id uuid primary key default gen_random_uuid(),
++  property_id uuid not null references public.properties(id) on delete cascade,
++  storage_path text not null unique,
++  public_url text not null,
++  sort_order integer not null default 0,
++  created_at timestamptz not null default now()
++);
++create index if not exists property_images_property_idx on public.property_images(property_id, sort_order);
++
++create table if not exists public.favorites (
++  user_id uuid not null references public.profiles(id) on delete cascade,
++  property_id uuid not null references public.properties(id) on delete cascade,
++  created_at timestamptz not null default now(),
++  primary key(user_id, property_id)
++);
++
++
++create or replace function public.set_updated_at()
++returns trigger language plpgsql as $$ begin new.updated_at = now(); return new; end; $$;
++drop trigger if exists properties_updated_at on public.properties;
++create trigger properties_updated_at before update on public.properties for each row execute function public.set_updated_at();
++
++
++alter table public.properties enable row level security;
++alter table public.property_images enable row level security;
++alter table public.favorites enable row level security;
++
++drop policy if exists "Active properties are public and owners can see all" on public.properties;
++create policy "Active properties are public and owners can see all" on public.properties for select using (status = 'active' or owner_id = auth.uid());
++drop policy if exists "Eligible users create their own properties" on public.properties;
++create policy "Eligible users create their own properties" on public.properties for insert with check (owner_id = auth.uid() and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('seller', 'broker')));
++drop policy if exists "Owners update properties" on public.properties;
++create policy "Owners update properties" on public.properties for update using (owner_id = auth.uid()) with check (owner_id = auth.uid());
++drop policy if exists "Owners delete properties" on public.properties;
++create policy "Owners delete properties" on public.properties for delete using (owner_id = auth.uid());
++
++drop policy if exists "Images visible for public or owner listings" on public.property_images;
++create policy "Images visible for public or owner listings" on public.property_images for select using (exists (select 1 from public.properties p where p.id = property_id and (p.status = 'active' or p.owner_id = auth.uid())));
++drop policy if exists "Owners add property images" on public.property_images;
++create policy "Owners add property images" on public.property_images for insert with check (exists (select 1 from public.properties p where p.id = property_id and p.owner_id = auth.uid()));
++drop policy if exists "Owners delete property images" on public.property_images;
++create policy "Owners delete property images" on public.property_images for delete using (exists (select 1 from public.properties p where p.id = property_id and p.owner_id = auth.uid()));
++
++drop policy if exists "Users manage own favorites" on public.favorites;
++create policy "Users manage own favorites" on public.favorites for all using (user_id = auth.uid()) with check (user_id = auth.uid());
++
++
++insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
++values ('landconnect-property-images', 'landconnect-property-images', true, 10485760, array['image/jpeg','image/png','image/webp'])
++on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
++
++drop policy if exists "Public read property photos" on storage.objects;
++create policy "Public read property photos" on storage.objects for select using (bucket_id = 'landconnect-property-images');
++drop policy if exists "Owners upload property photos" on storage.objects;
++create policy "Owners upload property photos" on storage.objects for insert with check (bucket_id = 'landconnect-property-images' and (storage.foldername(name))[1] = auth.uid()::text);
++drop policy if exists "Owners remove property photos" on storage.objects;
++create policy "Owners remove property photos" on storage.objects for delete using (bucket_id = 'landconnect-property-images' and (storage.foldername(name))[1] = auth.uid()::text);

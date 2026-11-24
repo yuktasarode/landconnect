@@ -1,41 +1,8 @@
-import { View, Text, Button, StyleSheet } from 'react-native';
-import { router } from 'expo-router';
-
+import { ActivityIndicator, View } from 'react-native';
+import { Redirect } from 'expo-router';
+import { useAuth } from '../src/features/auth/AuthProvider';
 export default function Index() {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>LandConnect</Text>
-      <Text>Routing diagnostic screen</Text>
-
-      <Button
-        title="Open Login"
-        onPress={() => router.push('/(auth)/login')}
-      />
-
-      <View style={styles.spacer} />
-
-      <Button
-        title="Open Signup"
-        onPress={() => router.push('/(auth)/signup')}
-      />
-    </View>
-  );
+  const { session, loading } = useAuth();
+  if (loading) return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator size="large" /></View>;
+  return <Redirect href={session ? '/(app)/home' : '/(auth)/login'} />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-    gap: 20,
-    backgroundColor: '#fff',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-  },
-  spacer: {
-    height: 8,
-  },
-});
