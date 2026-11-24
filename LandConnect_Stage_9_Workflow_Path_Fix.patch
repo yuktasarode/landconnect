@@ -1,0 +1,17 @@
+--- a/src/features/workflows/__tests__/buyerSellerWorkflow.integration.test.ts
++++ b/src/features/workflows/__tests__/buyerSellerWorkflow.integration.test.ts
+@@ -68,12 +68,12 @@
+   then(resolve: Function, reject?: Function) { return Promise.resolve(this.execute()).then(resolve as any, reject as any); }
+ }
+ 
+-jest.mock('../../../../lib/supabase', () => ({ supabase: mockSupabase }));
++jest.mock('../../../lib/supabase', () => ({ supabase: mockSupabase }));
+ import { createProperty, listProperties, getProperty } from '../../marketplace/services/propertyService';
+ import { startConversation } from '../../messaging/services/conversationService';
+ import { sendMessage, getMessages, subscribeToMessages } from '../../messaging/services/messageService';
+ import { startCall, transitionCall, requestCallToken } from '../../calling/services/callService';
+-import { supabase } from '../../../../lib/supabase';
++import { supabase } from '../../../lib/supabase';
+ 
+ 
+ const draft: any = { title: 'Seller plot', description: 'Workflow listing', price: 120000, area: 900, area_unit: 'sqft', location: 'Test City', latitude: 10, longitude: 20, property_type: 'land' };
