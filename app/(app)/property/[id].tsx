@@ -5,6 +5,7 @@ import { useAuth } from '../../../src/features/auth/AuthProvider';
 import { startConversation } from '../../../src/features/messaging/services/conversationService';
 import { getProperty } from '../../../src/features/marketplace/services/propertyService';
 import type { PropertyListing } from '../../../src/features/marketplace/types';
+import PropertyLocationPreview from '../../../src/features/propertyLocation/components/PropertyLocationPreview';
 export default function PropertyDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>(); const { user } = useAuth();
   const [property, setProperty] = useState<PropertyListing | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [contacting, setContacting] = useState(false);
@@ -25,7 +26,7 @@ export default function PropertyDetailScreen() {
     {images.length ? <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>{images.map(image => <Image key={image.id} source={{ uri: image.public_url }} style={styles.heroImage}/>)}</ScrollView> : <View style={styles.heroPlaceholder}><Text style={styles.placeholder}>LandConnect</Text></View>}
     <View style={styles.content}><Text style={styles.price}>₹ {property.price.toLocaleString('en-IN')}</Text><Text style={styles.title}>{property.title}</Text><Text style={styles.location}>⌖ {property.location}</Text>
       <View style={styles.stats}><View><Text style={styles.statValue}>{property.area.toLocaleString('en-IN')} {property.area_unit}</Text><Text style={styles.statLabel}>Area</Text></View><View><Text style={styles.statValue}>{property.property_type}</Text><Text style={styles.statLabel}>Type</Text></View><View><Text style={styles.statValue}>{property.status}</Text><Text style={styles.statLabel}>Status</Text></View></View>
-      <Text style={styles.sectionTitle}>About this property</Text><Text style={styles.description}>{property.description}</Text>
+      <PropertyLocationPreview coordinates={{ latitude: property.latitude, longitude: property.longitude }} address={property.location} /><Text style={styles.sectionTitle}>About this property</Text><Text style={styles.description}>{property.description}</Text>
       {isOwner && <Pressable onPress={() => router.push({ pathname: '/(app)/edit-listing/[id]', params: { id: property.id } })} style={styles.editButton}><Text style={styles.editText}>Edit listing</Text></Pressable>}
       {!isOwner && <Pressable disabled={contacting} onPress={contactOwner} style={styles.contactButton}><Text style={styles.contactTitle}>{contacting ? 'Opening conversation…' : 'Contact owner'}</Text><Text style={styles.contactText}>Ask a question about this property</Text></Pressable>}
     </View>

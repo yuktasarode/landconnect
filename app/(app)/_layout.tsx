@@ -1,6 +1,7 @@
 import { Stack, Redirect } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '../../src/features/auth/AuthProvider';
+import IncomingCallListener from '../../src/features/calling/components/IncomingCallListener';
 
 export default function AppLayout() {
   const { session, loading } = useAuth();
@@ -17,5 +18,5 @@ export default function AppLayout() {
     return <Redirect href="/(auth)/login" />;
   }
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return <><IncomingCallListener /><Stack screenOptions={{ headerShown: false }} /></>;
 }
