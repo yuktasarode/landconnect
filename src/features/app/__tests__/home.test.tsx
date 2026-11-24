@@ -65,7 +65,7 @@ describe('DiscoverScreen workflow edges', () => {
   });
   it('navigates to profile from header', async () => {
     const screen = await render(<DiscoverScreen />);
-    fireEvent.press(screen.getByText('Profile'));
+    fireEvent.press(screen.getAllByText('Profile')[0]); // Header action; bottom navigation also contains 'Profile'.
     expect(mockPush).toHaveBeenCalledWith('/(app)/profile');
   });
 });

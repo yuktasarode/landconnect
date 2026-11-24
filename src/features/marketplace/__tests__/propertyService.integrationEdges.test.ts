@@ -17,7 +17,7 @@ describe('marketplace service integration boundaries', () => {
     expect(supabase.from).toHaveBeenCalledWith('properties'); expect(insert).toHaveBeenCalledWith({ ...propertyDraft, owner_id: 'seller-test-001' });
   });
   it('propagates create and update database failures', async () => {
-    const single = jest.fn().mockResolvedValue({ data: null, error: new Error('database denied') }); const select = jest.fn().mockReturnValue({ single }); const insert = jest.fn().mockReturnValue({ select }); const update = jest.fn().mockReturnValue({ select });
+    const single = jest.fn().mockResolvedValue({ data: null, error: new Error('database denied') }); const select = jest.fn().mockReturnValue({ single }); const insert = jest.fn().mockReturnValue({ select }); const updateEq = jest.fn().mockReturnValue({ select }); const update = jest.fn().mockReturnValue({ eq: updateEq });
     (supabase.from as jest.Mock).mockReturnValue({ insert, update });
     await expect(createProperty(propertyDraft, 'seller-test-001')).rejects.toThrow('database denied');
     await expect(updateProperty('p1', propertyDraft)).rejects.toThrow('database denied');
