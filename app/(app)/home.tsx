@@ -30,7 +30,7 @@ export default function DiscoverScreen() {
     <View style={styles.screen}>
       <View style={styles.header}>
         <View><Text style={styles.brand}>LandConnect</Text><Text style={styles.greeting}>Hello, {profile?.full_name?.split(' ')[0] ?? 'there'}</Text></View>
-        <Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.headerButton}><Text style={styles.headerButtonText}>My listings</Text></Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 }}><Pressable onPress={() => router.push('/(app)/messages')} style={styles.headerButton}><Text style={styles.headerButtonText}>Messages</Text></Pressable><Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.headerButton}><Text style={styles.headerButtonText}>My listings</Text></Pressable></View>
       </View>
       <TextInput value={search} onChangeText={setSearch} placeholder="Search by title or location" style={styles.search} returnKeyType="search" />
       <View style={styles.filters}>

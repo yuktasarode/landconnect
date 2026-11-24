@@ -1,0 +1,517 @@
+diff --git a/app/(app)/home.tsx b/app/(app)/home.tsx
+index 6256217..d9953a3 100644
+--- a/app/(app)/home.tsx
++++ b/app/(app)/home.tsx
+@@ -30,7 +30,7 @@ export default function DiscoverScreen() {
+     <View style={styles.screen}>
+       <View style={styles.header}>
+         <View><Text style={styles.brand}>LandConnect</Text><Text style={styles.greeting}>Hello, {profile?.full_name?.split(' ')[0] ?? 'there'}</Text></View>
+-        <Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.headerButton}><Text style={styles.headerButtonText}>My listings</Text></Pressable>
++        <View style={{ flexDirection: 'row', gap: 8 }}><Pressable onPress={() => router.push('/(app)/messages')} style={styles.headerButton}><Text style={styles.headerButtonText}>Messages</Text></Pressable><Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.headerButton}><Text style={styles.headerButtonText}>My listings</Text></Pressable></View>
+       </View>
+       <TextInput value={search} onChangeText={setSearch} placeholder="Search by title or location" style={styles.search} returnKeyType="search" />
+       <View style={styles.filters}>
+diff --git a/app/(app)/messages/[conversationId].tsx b/app/(app)/messages/[conversationId].tsx
+new file mode 100644
+index 0000000..d4cf20e
+--- /dev/null
++++ b/app/(app)/messages/[conversationId].tsx
+@@ -0,0 +1,37 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
++import { router, useLocalSearchParams } from 'expo-router';
++import { useAuth } from '../../../src/features/auth/AuthProvider';
++import { getConversation } from '../../../src/features/messaging/services/conversationService';
++import { getMessages, sendMessage, subscribeToMessages } from '../../../src/features/messaging/services/messageService';
++import type { Conversation, Message } from '../../../src/features/messaging/types/messaging';
++import MessageBubble from '../../../src/features/messaging/components/MessageBubble';
++export default function ChatScreen() {
++  const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
++  const { user } = useAuth();
++  const [conversation, setConversation] = useState<Conversation | null>(null);
++  const [messages, setMessages] = useState<Message[]>([]);
++  const [text, setText] = useState('');
++  const [loading, setLoading] = useState(true);
++  const [sending, setSending] = useState(false);
++  const [error, setError] = useState('');
++  const [hasMore, setHasMore] = useState(false);
++  const [loadingOlder, setLoadingOlder] = useState(false);
++  const listRef = useRef<FlatList<Message>>(null);
++  const appendUnique = useCallback((message: Message) => setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]), []);
++  useEffect(() => { if (!conversationId) return; let alive = true;
++    Promise.all([getConversation(conversationId), getMessages(conversationId)]).then(([details, history]) => { if (alive) { setConversation(details); setMessages((current) => { const byId = new Map([...history.messages, ...current].map((message) => [message.id, message] as const)); return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)); }); setHasMore(history.hasMore); } }).catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'Unable to load chat'); }).finally(() => { if (alive) setLoading(false); });
++    const unsubscribe = subscribeToMessages(conversationId, appendUnique);
++    return () => { alive = false; unsubscribe(); };
++  }, [conversationId, appendUnique]);
++  async function loadOlder() { if (!hasMore || loadingOlder || !messages.length) return; setLoadingOlder(true); try { const page = await getMessages(conversationId, messages[0].created_at); setMessages((current) => { const known = new Set(current.map((m) => m.id)); return [...page.messages.filter((m) => !known.has(m.id)), ...current]; }); setHasMore(page.hasMore); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load earlier messages'); } finally { setLoadingOlder(false); } }
++  async function submit() { const content = text.trim(); if (!content || !user || sending) return; setSending(true); setError(''); try { const message = await sendMessage(conversationId, user.id, content); appendUnique(message); setText(''); } catch (e) { setError(e instanceof Error ? e.message : 'Message failed to send'); } finally { setSending(false); } }
++  const otherName = conversation?.conversation_participants.find((p) => p.user_id !== user?.id)?.profile?.full_name ?? 'Conversation';
++  return <KeyboardAvoidingViewShim><View style={styles.screen}><View style={styles.header}><Pressable onPress={() => router.back()}><Text style={styles.back}>‹</Text></Pressable><View style={styles.headText}><Text style={styles.name}>{otherName}</Text>{conversation?.property?.title && <Text style={styles.property} numberOfLines={1}>{conversation.property.title}</Text>}</View><Pressable disabled accessibilityLabel="Audio calling not available yet"><Text style={styles.callIcon}>☎</Text></Pressable><Pressable disabled accessibilityLabel="Video calling not available yet"><Text style={styles.callIcon}>▣</Text></Pressable></View>
++    {loading ? <View style={styles.center}><ActivityIndicator size="large" /></View> : error && !messages.length ? <View style={styles.center}><Text style={styles.error}>{error}</Text></View> : <FlatList ref={listRef} ListHeaderComponent={hasMore ? <Pressable onPress={loadOlder} disabled={loadingOlder} style={styles.loadOlder}><Text style={styles.link}>{loadingOlder ? 'Loading…' : 'Load earlier messages'}</Text></Pressable> : null} data={messages} keyExtractor={(item) => item.id} renderItem={({ item }) => <MessageBubble message={item} isOwn={item.sender_id === user?.id} />} contentContainerStyle={styles.messages} onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })} ListEmptyComponent={<View style={styles.empty}><Text style={styles.muted}>Send a message to start the conversation.</Text></View>} />}
++    {!!error && messages.length > 0 && <Text style={styles.inlineError}>{error}</Text>}
++    <View style={styles.composer}><TextInput value={text} onChangeText={setText} placeholder="Write a message…" multiline maxLength={5000} style={styles.input}/><Pressable onPress={submit} disabled={!text.trim() || sending} style={[styles.send, (!text.trim() || sending) && styles.sendDisabled]}><Text style={styles.sendText}>{sending ? '…' : 'Send'}</Text></Pressable></View>
++  </View></KeyboardAvoidingViewShim>;
++}
++function KeyboardAvoidingViewShim({ children }: { children: React.ReactNode }) { return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 70 : 0} style={{ flex: 1 }}>{children}</KeyboardAvoidingView>; }
++const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#fff' }, header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderColor: '#edf0ef' }, back: { fontSize: 30, color: '#205744' }, headText: { flex: 1 }, name: { fontSize: 17, fontWeight: '800', color: '#26372e' }, property: { fontSize: 12, color: '#758078', marginTop: 2 }, callIcon: { color: '#205744', fontSize: 20, paddingHorizontal: 4 }, center: { flex: 1, alignItems: 'center', justifyContent: 'center' }, messages: { paddingVertical: 12, flexGrow: 1 }, empty: { padding: 24, alignItems: 'center' }, muted: { color: '#6c7a72' }, error: { color: '#a32b2b' }, inlineError: { color: '#a32b2b', paddingHorizontal: 12, fontSize: 12 }, composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, borderTopWidth: 1, borderColor: '#e9eeeb' }, input: { flex: 1, maxHeight: 120, minHeight: 42, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#f3f6f4', borderRadius: 20, color: '#24352d' }, send: { backgroundColor: '#205744', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20 }, sendDisabled: { opacity: 0.45 }, sendText: { color: '#fff', fontWeight: '800' }, loadOlder: { alignItems: 'center', padding: 12 }, link: { color: '#205744', fontWeight: '700' } });
+diff --git a/app/(app)/messages/index.tsx b/app/(app)/messages/index.tsx
+new file mode 100644
+index 0000000..beec6e1
+--- /dev/null
++++ b/app/(app)/messages/index.tsx
+@@ -0,0 +1,19 @@
++import { useCallback, useEffect, useState } from 'react';
++import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
++import { router } from 'expo-router';
++import { useAuth } from '../../../src/features/auth/AuthProvider';
++import ConversationItem from '../../../src/features/messaging/components/ConversationItem';
++import { getConversations } from '../../../src/features/messaging/services/conversationService';
++import type { Conversation } from '../../../src/features/messaging/types/messaging';
++export default function MessagesScreen() {
++  const { user } = useAuth();
++  const [conversations, setConversations] = useState<Conversation[]>([]);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const load = useCallback(async () => { try { setError(''); setConversations(await getConversations()); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load conversations'); } finally { setLoading(false); } }, []);
++  useEffect(() => { load(); }, [load]);
++  return <View style={styles.screen}><View style={styles.header}><Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable><Text style={styles.heading}>Messages</Text></View>
++    {loading ? <View style={styles.center}><ActivityIndicator size="large" /></View> : error ? <View style={styles.center}><Text style={styles.error}>{error}</Text><Pressable onPress={load}><Text style={styles.link}>Try again</Text></Pressable></View> : <FlatList data={conversations} keyExtractor={(item) => item.id} renderItem={({ item }) => <ConversationItem conversation={item} currentUserId={user?.id ?? ''} onPress={() => router.push({ pathname: '/(app)/messages/[conversationId]', params: { conversationId: item.id } })} />} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />} ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>No conversations yet</Text><Text style={styles.muted}>Contact a property owner to start chatting.</Text></View>} />}
++  </View>;
++}
++const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#fff' }, header: { padding: 18, borderBottomWidth: 1, borderColor: '#edf0ef' }, back: { color: '#205744', fontWeight: '700' }, heading: { fontSize: 23, fontWeight: '800', color: '#22352d', marginTop: 10 }, center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }, error: { color: '#a32b2b' }, link: { color: '#205744', fontWeight: '700' }, empty: { padding: 32, alignItems: 'center', gap: 8 }, emptyTitle: { fontSize: 18, fontWeight: '800', color: '#2b3a33' }, muted: { color: '#6c7a72', textAlign: 'center' } });
+diff --git a/app/(app)/property/[id].tsx b/app/(app)/property/[id].tsx
+index f298759..eb1e7da 100644
+--- a/app/(app)/property/[id].tsx
++++ b/app/(app)/property/[id].tsx
+@@ -2,15 +2,23 @@ import { useEffect, useState } from 'react';
+ import { ActivityIndicator, Alert, Image, ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
+ import { router, useLocalSearchParams } from 'expo-router';
+ import { useAuth } from '../../../src/features/auth/AuthProvider';
++import { startConversation } from '../../../src/features/messaging/services/conversationService';
+ import { getProperty } from '../../../src/features/marketplace/services/propertyService';
+ import type { PropertyListing } from '../../../src/features/marketplace/types';
+ export default function PropertyDetailScreen() {
+   const { id } = useLocalSearchParams<{ id: string }>(); const { user } = useAuth();
+-  const [property, setProperty] = useState<PropertyListing | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
++  const [property, setProperty] = useState<PropertyListing | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [contacting, setContacting] = useState(false);
+   useEffect(() => { if (!id) return; getProperty(id).then(setProperty).catch(e => setError(e instanceof Error ? e.message : 'Unable to load property')).finally(() => setLoading(false)); }, [id]);
+   if (loading) return <View style={styles.center}><ActivityIndicator size="large"/></View>;
+   if (error || !property) return <View style={styles.center}><Text>{error || 'Property not found'}</Text><Pressable onPress={() => router.back()}><Text style={styles.link}>Go back</Text></Pressable></View>;
+   const isOwner = user?.id === property.owner_id;
++  async function contactOwner() {
++    if (!user || isOwner || contacting) return;
++    setContacting(true);
++    try { const conversationId = await startConversation(property.owner_id, property.id); router.push({ pathname: '/(app)/messages/[conversationId]', params: { conversationId } }); }
++    catch (e) { Alert.alert('Unable to start conversation', e instanceof Error ? e.message : 'Please try again.'); }
++    finally { setContacting(false); }
++  }
+   const images = property.property_images?.slice().sort((a,b) => a.sort_order - b.sort_order) ?? [];
+   return <ScrollView style={styles.screen}>
+     <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.link}>‹ Back to Discover</Text></Pressable>
+@@ -19,8 +27,8 @@ export default function PropertyDetailScreen() {
+       <View style={styles.stats}><View><Text style={styles.statValue}>{property.area.toLocaleString('en-IN')} {property.area_unit}</Text><Text style={styles.statLabel}>Area</Text></View><View><Text style={styles.statValue}>{property.property_type}</Text><Text style={styles.statLabel}>Type</Text></View><View><Text style={styles.statValue}>{property.status}</Text><Text style={styles.statLabel}>Status</Text></View></View>
+       <Text style={styles.sectionTitle}>About this property</Text><Text style={styles.description}>{property.description}</Text>
+       {isOwner && <Pressable onPress={() => router.push({ pathname: '/(app)/edit-listing/[id]', params: { id: property.id } })} style={styles.editButton}><Text style={styles.editText}>Edit listing</Text></Pressable>}
+-      {!isOwner && <View style={styles.contactNote}><Text style={styles.contactTitle}>Interested in this property?</Text><Text style={styles.contactText}>Contact details and messaging will be available in a later release.</Text></View>}
++      {!isOwner && <Pressable disabled={contacting} onPress={contactOwner} style={styles.contactButton}><Text style={styles.contactTitle}>{contacting ? 'Opening conversation…' : 'Contact owner'}</Text><Text style={styles.contactText}>Ask a question about this property</Text></Pressable>}
+     </View>
+   </ScrollView>;
+ }
+-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#fff' }, center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }, back: { padding: 16 }, link: { color: '#205c43', fontWeight: '700' }, heroImage: { width: 360, height: 260, backgroundColor: '#e6ece9' }, heroPlaceholder: { height: 240, backgroundColor: '#e6ece9', alignItems: 'center', justifyContent: 'center' }, placeholder: { color: '#82908a', fontSize: 22 }, content: { padding: 20 }, price: { fontSize: 26, fontWeight: '900', color: '#1c5540' }, title: { fontSize: 22, fontWeight: '800', color: '#1d2930', marginTop: 8 }, location: { color: '#66737b', marginTop: 8 }, stats: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 18, backgroundColor: '#f4f8f5', borderRadius: 12, marginTop: 18 }, statValue: { fontWeight: '700', color: '#2b4538', textAlign: 'center' }, statLabel: { fontSize: 11, color: '#78847d', marginTop: 5, textAlign: 'center' }, sectionTitle: { fontSize: 18, fontWeight: '800', marginTop: 22, marginBottom: 8 }, description: { lineHeight: 22, color: '#4d5961' }, editButton: { marginTop: 24, backgroundColor: '#1e5a43', borderRadius: 10, padding: 14, alignItems: 'center' }, editText: { color: '#fff', fontWeight: '800' }, contactNote: { marginTop: 24, backgroundColor: '#f3f6f5', borderRadius: 10, padding: 14 }, contactTitle: { fontWeight: '700', color: '#234d3a' }, contactText: { color: '#67747c', marginTop: 5, lineHeight: 20 } });
++const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#fff' }, center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }, back: { padding: 16 }, link: { color: '#205c43', fontWeight: '700' }, heroImage: { width: 360, height: 260, backgroundColor: '#e6ece9' }, heroPlaceholder: { height: 240, backgroundColor: '#e6ece9', alignItems: 'center', justifyContent: 'center' }, placeholder: { color: '#82908a', fontSize: 22 }, content: { padding: 20 }, price: { fontSize: 26, fontWeight: '900', color: '#1c5540' }, title: { fontSize: 22, fontWeight: '800', color: '#1d2930', marginTop: 8 }, location: { color: '#66737b', marginTop: 8 }, stats: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 18, backgroundColor: '#f4f8f5', borderRadius: 12, marginTop: 18 }, statValue: { fontWeight: '700', color: '#2b4538', textAlign: 'center' }, statLabel: { fontSize: 11, color: '#78847d', marginTop: 5, textAlign: 'center' }, sectionTitle: { fontSize: 18, fontWeight: '800', marginTop: 22, marginBottom: 8 }, description: { lineHeight: 22, color: '#4d5961' }, editButton: { marginTop: 24, backgroundColor: '#1e5a43', borderRadius: 10, padding: 14, alignItems: 'center' }, editText: { color: '#fff', fontWeight: '800' }, contactNote: { marginTop: 24, backgroundColor: '#f3f6f5', borderRadius: 10, padding: 14 }, contactButton: { marginTop: 24, backgroundColor: '#1e5a43', borderRadius: 10, padding: 15 }, contactTitle: { fontWeight: '700', color: '#fff' }, contactText: { color: '#d8e7de', marginTop: 5, lineHeight: 20 } });
+diff --git a/src/features/messaging/__tests__/conversationService.test.ts b/src/features/messaging/__tests__/conversationService.test.ts
+new file mode 100644
+index 0000000..6b6fca4
+--- /dev/null
++++ b/src/features/messaging/__tests__/conversationService.test.ts
+@@ -0,0 +1,26 @@
++jest.mock('../../../lib/supabase', () => ({ supabase: { rpc: jest.fn(), from: jest.fn() } }));
++import { supabase } from '../../../lib/supabase';
++import { startConversation } from '../services/conversationService';
++describe('conversationService', () => {
++  beforeEach(() => jest.clearAllMocks());
++  it('calls atomic start conversation RPC with property context', async () => {
++    (supabase.rpc as jest.Mock).mockResolvedValue({ data: 'conv-1', error: null });
++    await expect(startConversation('owner-1', 'property-1')).resolves.toBe('conv-1');
++    expect(supabase.rpc).toHaveBeenCalledWith('start_conversation', { other_user_id: 'owner-1', property_id: 'property-1' });
++  });
++  it('passes property context separately so different properties do not merge', async () => {
++    (supabase.rpc as jest.Mock).mockResolvedValue({ data: 'conversation', error: null });
++    await startConversation('owner-1', 'property-a');
++    await startConversation('owner-1', 'property-b');
++    expect(supabase.rpc).toHaveBeenNthCalledWith(1, 'start_conversation', { other_user_id: 'owner-1', property_id: 'property-a' });
++    expect(supabase.rpc).toHaveBeenNthCalledWith(2, 'start_conversation', { other_user_id: 'owner-1', property_id: 'property-b' });
++  });
++  it('rejects missing participant id without calling RPC', async () => {
++    await expect(startConversation('')).rejects.toThrow('A conversation participant is required');
++    expect(supabase.rpc).not.toHaveBeenCalled();
++  });
++  it('propagates database errors', async () => {
++    (supabase.rpc as jest.Mock).mockResolvedValue({ data: null, error: new Error('Denied') });
++    await expect(startConversation('owner-1')).rejects.toThrow('Denied');
++  });
++});
+diff --git a/src/features/messaging/__tests__/messageService.test.ts b/src/features/messaging/__tests__/messageService.test.ts
+new file mode 100644
+index 0000000..bfe5ae1
+--- /dev/null
++++ b/src/features/messaging/__tests__/messageService.test.ts
+@@ -0,0 +1,55 @@
++jest.mock('../../../lib/supabase', () => ({ supabase: { from: jest.fn(), channel: jest.fn(), removeChannel: jest.fn() } }));
++import { supabase } from '../../../lib/supabase';
++import { sendMessage, getMessages, subscribeToMessages } from '../services/messageService';
++const mockSupabase = supabase as jest.Mocked<typeof supabase>;
++describe('messageService', () => {
++  beforeEach(() => jest.clearAllMocks());
++  it('rejects empty message before making a database request', async () => {
++    await expect(sendMessage('c1', 'u1', '  ')).rejects.toThrow('Message cannot be empty');
++    expect(mockSupabase.from).not.toHaveBeenCalled();
++  });
++  it('persists trimmed message content', async () => {
++    const single = jest.fn().mockResolvedValue({ data: { id: 'm1', content: 'Hi', sender_id: 'u1' }, error: null });
++    const select = jest.fn().mockReturnValue({ single });
++    const insert = jest.fn().mockReturnValue({ select });
++    (mockSupabase.from as jest.Mock).mockReturnValue({ insert });
++    await expect(sendMessage('c1', 'u1', '  Hi  ')).resolves.toMatchObject({ id: 'm1', content: 'Hi' });
++    expect(insert).toHaveBeenCalledWith({ conversation_id: 'c1', sender_id: 'u1', content: 'Hi' });
++  });
++  it('loads messages oldest-first for display and signals pagination', async () => {
++    const rows = Array.from({ length: 41 }, (_, i) => ({ id: `m${40 - i}`, created_at: new Date(40 - i).toISOString() }));
++    const limit = jest.fn().mockResolvedValue({ data: rows, error: null });
++    const lt = jest.fn().mockReturnValue({ limit });
++    const query = { eq: jest.fn().mockReturnValue({ order: jest.fn().mockReturnValue({ limit }) }), order: jest.fn().mockReturnValue({ limit }), limit, lt };
++    (mockSupabase.from as jest.Mock).mockReturnValue({ select: jest.fn().mockReturnValue(query) });
++    const result = await getMessages('c1');
++    expect(result.messages).toHaveLength(40);
++    expect(result.messages[0].id).toBe('m1');
++    expect(result.messages[39].id).toBe('m40');
++    expect(result.hasMore).toBe(true);
++  });
++  it('propagates persistence errors', async () => {
++    const single = jest.fn().mockResolvedValue({ data: null, error: new Error('Insert denied') });
++    const select = jest.fn().mockReturnValue({ single });
++    const insert = jest.fn().mockReturnValue({ select });
++    (mockSupabase.from as jest.Mock).mockReturnValue({ insert });
++    await expect(sendMessage('c1', 'u1', 'hello')).rejects.toThrow('Insert denied');
++  });
++  it('subscribes to conversation-specific inserts and returns cleanup', () => {
++    const subscribe = jest.fn();
++    const on = jest.fn().mockReturnValue({ subscribe });
++    const channel = { on };
++    (mockSupabase.channel as jest.Mock).mockReturnValue(channel);
++    const callback = jest.fn();
++    const cleanup = subscribeToMessages('c42', callback);
++    expect(mockSupabase.channel).toHaveBeenCalledWith('messages:c42');
++    expect(on).toHaveBeenCalledWith('postgres_changes', expect.objectContaining({ filter: 'conversation_id=eq.c42' }), expect.any(Function));
++    expect(typeof cleanup).toBe('function');
++    const handler = on.mock.calls[0][2];
++    const event = { new: { id: 'm1', conversation_id: 'c42', sender_id: 'u2', content: 'hello' } };
++    handler({ new: event.new });
++    expect(callback).toHaveBeenCalledWith(event.new);
++    cleanup();
++    expect(mockSupabase.removeChannel).toHaveBeenCalledWith(channel);
++  });
++});
+diff --git a/src/features/messaging/__tests__/messagingValidation.test.ts b/src/features/messaging/__tests__/messagingValidation.test.ts
+new file mode 100644
+index 0000000..8cb2cad
+--- /dev/null
++++ b/src/features/messaging/__tests__/messagingValidation.test.ts
+@@ -0,0 +1,8 @@
++import { validateMessageContent } from '../types/messaging';
++describe('validateMessageContent', () => {
++  it('accepts a normal message', () => expect(validateMessageContent('Hello owner')).toBeNull());
++  it('rejects empty content', () => expect(validateMessageContent('')).toBe('Message cannot be empty'));
++  it('rejects whitespace-only content', () => expect(validateMessageContent('   \n')).toBe('Message cannot be empty'));
++  it('rejects content longer than 5000 characters', () => expect(validateMessageContent('x'.repeat(5001))).toBe('Message must be 5000 characters or fewer'));
++  it('accepts exactly 5000 characters', () => expect(validateMessageContent('x'.repeat(5000))).toBeNull());
++});
+diff --git a/src/features/messaging/components/ConversationItem.tsx b/src/features/messaging/components/ConversationItem.tsx
+new file mode 100644
+index 0000000..49629ce
+--- /dev/null
++++ b/src/features/messaging/components/ConversationItem.tsx
+@@ -0,0 +1,14 @@
++import { Pressable, StyleSheet, Text, View } from 'react-native';
++import type { Conversation } from '../types/messaging';
++export default function ConversationItem({ conversation, currentUserId, onPress }: { conversation: Conversation; currentUserId: string; onPress: () => void }) {
++  const other = conversation.conversation_participants.find((p) => p.user_id !== currentUserId)?.profile;
++  const title = conversation.property?.title ?? other?.full_name ?? 'Conversation';
++  const preview = conversation.latest_message?.content ?? 'Start the conversation';
++  const time = conversation.latest_message?.created_at ?? conversation.created_at;
++  return <Pressable onPress={onPress} style={styles.item}>
++    <View style={styles.avatar}><Text style={styles.avatarText}>{(other?.full_name?.[0] ?? 'U').toUpperCase()}</Text></View>
++    <View style={styles.body}><Text style={styles.title} numberOfLines={1}>{title}</Text>{conversation.property && <Text style={styles.subtitle} numberOfLines={1}>{other?.full_name ?? 'Property contact'}</Text>}<Text style={styles.preview} numberOfLines={1}>{conversation.latest_message?.sender_id === currentUserId ? 'You: ' : ''}{preview}</Text></View>
++    <Text style={styles.time}>{new Date(time).toLocaleDateString()}</Text>
++  </Pressable>;
++}
++const styles = StyleSheet.create({ item: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#edf0ef', backgroundColor: '#fff', gap: 12 }, avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#e6f1eb', alignItems: 'center', justifyContent: 'center' }, avatarText: { color: '#205744', fontWeight: '800', fontSize: 18 }, body: { flex: 1, gap: 3 }, title: { fontWeight: '800', color: '#25342d' }, subtitle: { fontSize: 12, color: '#61736a' }, preview: { fontSize: 13, color: '#69747c' }, time: { fontSize: 11, color: '#87928c' } });
+diff --git a/src/features/messaging/components/MessageBubble.tsx b/src/features/messaging/components/MessageBubble.tsx
+new file mode 100644
+index 0000000..ecd82f7
+--- /dev/null
++++ b/src/features/messaging/components/MessageBubble.tsx
+@@ -0,0 +1,6 @@
++import { StyleSheet, Text, View } from 'react-native';
++import type { Message } from '../types/messaging';
++export default function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean }) {
++  return <View style={[styles.row, isOwn ? styles.ownRow : styles.otherRow]}><View style={[styles.bubble, isOwn ? styles.own : styles.other]}><Text style={[styles.content, isOwn && styles.ownContent]}>{message.content}</Text><Text style={[styles.time, isOwn && styles.ownTime]}>{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text></View></View>;
++}
++const styles = StyleSheet.create({ row: { flexDirection: 'row', marginVertical: 5, paddingHorizontal: 12 }, ownRow: { justifyContent: 'flex-end' }, otherRow: { justifyContent: 'flex-start' }, bubble: { maxWidth: '82%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 15 }, own: { backgroundColor: '#205744', borderBottomRightRadius: 4 }, other: { backgroundColor: '#edf2ef', borderBottomLeftRadius: 4 }, content: { fontSize: 15, color: '#26352d' }, ownContent: { color: '#fff' }, time: { marginTop: 4, fontSize: 10, color: '#79847e', textAlign: 'right' }, ownTime: { color: '#c8ded2' } });
+diff --git a/src/features/messaging/services/conversationService.ts b/src/features/messaging/services/conversationService.ts
+new file mode 100644
+index 0000000..18ed90e
+--- /dev/null
++++ b/src/features/messaging/services/conversationService.ts
+@@ -0,0 +1,32 @@
++import { supabase } from '../../../lib/supabase';
++import type { Conversation } from '../types/messaging';
++
++export async function startConversation(otherUserId: string, propertyId: string | null = null): Promise<string> {
++  if (!otherUserId) throw new Error('A conversation participant is required');
++  const { data, error } = await supabase.rpc('start_conversation', { other_user_id: otherUserId, property_id: propertyId });
++  if (error) throw error;
++  if (!data) throw new Error('Conversation could not be created');
++  return data as string;
++}
++export async function getConversations(): Promise<Conversation[]> {
++  const { data, error } = await supabase.from('conversations')
++    .select('id, property_id, created_by, created_at, last_message_at, property:properties(id,title), conversation_participants(user_id,joined_at,profile:profiles(id,full_name))')
++    .order('last_message_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
++  if (error) throw error;
++  const conversations = (data ?? []) as Conversation[];
++  if (!conversations.length) return conversations;
++  const latestRows = await Promise.all(conversations.map(async (conversation) => {
++    const { data: latest, error: latestError } = await supabase.from('messages').select('*').eq('conversation_id', conversation.id).order('created_at', { ascending: false }).limit(1);
++    if (latestError) throw latestError;
++    return [conversation.id, latest?.[0] ?? null] as const;
++  }));
++  const latestByConversation = new Map(latestRows);
++  return conversations.map((conversation) => ({ ...conversation, latest_message: latestByConversation.get(conversation.id) ?? null }));
++}
++export async function getConversation(conversationId: string): Promise<Conversation> {
++  const { data, error } = await supabase.from('conversations')
++    .select('id, property_id, created_by, created_at, last_message_at, property:properties(id,title), conversation_participants(user_id,joined_at,profile:profiles(id,full_name))')
++    .eq('id', conversationId).single();
++  if (error) throw error;
++  return data as Conversation;
++}
+diff --git a/src/features/messaging/services/messageService.ts b/src/features/messaging/services/messageService.ts
+new file mode 100644
+index 0000000..2c7b4a5
+--- /dev/null
++++ b/src/features/messaging/services/messageService.ts
+@@ -0,0 +1,26 @@
++import { supabase } from '../../../lib/supabase';
++import type { Message } from '../types/messaging';
++import { validateMessageContent } from '../types/messaging';
++const PAGE_SIZE = 40;
++export async function sendMessage(conversationId: string, senderId: string, content: string): Promise<Message> {
++  const validation = validateMessageContent(content);
++  if (validation) throw new Error(validation);
++  const { data, error } = await supabase.from('messages').insert({ conversation_id: conversationId, sender_id: senderId, content: content.trim() }).select().single();
++  if (error) throw error;
++  return data as Message;
++}
++export async function getMessages(conversationId: string, before?: string): Promise<{ messages: Message[]; hasMore: boolean }> {
++  let query = supabase.from('messages').select('*').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(PAGE_SIZE + 1);
++  if (before) query = query.lt('created_at', before);
++  const { data, error } = await query;
++  if (error) throw error;
++  const rows = (data ?? []) as Message[];
++  const hasMore = rows.length > PAGE_SIZE;
++  return { messages: rows.slice(0, PAGE_SIZE).reverse(), hasMore };
++}
++export function subscribeToMessages(conversationId: string, onMessage: (message: Message) => void) {
++  const channel = supabase.channel(`messages:${conversationId}`)
++    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => onMessage(payload.new as Message))
++    .subscribe();
++  return () => { void supabase.removeChannel(channel); };
++}
+diff --git a/src/features/messaging/types/messaging.ts b/src/features/messaging/types/messaging.ts
+new file mode 100644
+index 0000000..1192ffd
+--- /dev/null
++++ b/src/features/messaging/types/messaging.ts
+@@ -0,0 +1,18 @@
++export type ConversationParticipant = { user_id: string; joined_at: string; profile?: { id: string; full_name: string | null } | null };
++export type Conversation = {
++  id: string;
++  property_id: string | null;
++  created_by: string;
++  created_at: string;
++  last_message_at: string | null;
++  conversation_participants: ConversationParticipant[];
++  property?: { id: string; title: string } | null;
++  latest_message?: Message | null;
++};
++export type Message = { id: string; conversation_id: string; sender_id: string; content: string; created_at: string };
++export function validateMessageContent(content: string): string | null {
++  const trimmed = content.trim();
++  if (!trimmed) return 'Message cannot be empty';
++  if (trimmed.length > 5000) return 'Message must be 5000 characters or fewer';
++  return null;
++}
+diff --git a/supabase/MESSAGING_TESTING.md b/supabase/MESSAGING_TESTING.md
+new file mode 100644
+index 0000000..9213087
+--- /dev/null
++++ b/supabase/MESSAGING_TESTING.md
+@@ -0,0 +1,36 @@
++# Messaging implementation notes and verification
++
++## Automated Jest coverage
++
++Messaging Jest tests cover:
++- message validation (empty, whitespace, length boundary)
++- message persistence input and trimmed content
++- persistence error propagation
++- history ordering and pagination boundary
++- conversation RPC invocation and property context separation
++- realtime conversation filter, event callback, and unsubscribe cleanup
++
++Run `npm test -- --runInBand` and `npm run typecheck` after applying the patch.
++
++## Apply migration
++
++Run `supabase db push` against the intended Supabase project after reviewing the migration:
++`202611240002_messaging.sql`.
++
++## RLS verification (required; mocked tests do not prove RLS)
++
++Use two real authenticated accounts, User A and User B, plus a third account User C:
++1. A starts a conversation with B for an active property owned by B. Both participants can read the conversation and messages.
++2. C cannot select the conversation, participant rows, or messages, and cannot insert a message into that conversation.
++3. A cannot insert a message with B's `sender_id`.
++4. Starting a conversation about a property must include that property's owner among the two participants.
++5. A and B start conversations about Property A and Property B; the returned IDs must be different.
++6. Repeat the same start request for the same pair/property from either account; the returned ID must be the same.
++7. A user cannot start a conversation with themselves.
++
++Use the Supabase client with each account's own session for these checks. Do not use the service-role key in the mobile app or in client tests.
++
++
++## Initial scope
++
++This version supports two participants per conversation. Participants are created atomically by `start_conversation`; no public participant-add operation is exposed. Messages are text-only, immutable, and capped at 5,000 characters. Call buttons are placeholders pending the LiveKit integration.
+diff --git a/supabase/migrations/202611240002_messaging.sql b/supabase/migrations/202611240002_messaging.sql
+new file mode 100644
+index 0000000..661dd80
+--- /dev/null
++++ b/supabase/migrations/202611240002_messaging.sql
+@@ -0,0 +1,115 @@
++-- LandConnect messaging: two-person conversations, optional property context, and RLS.
++create extension if not exists pgcrypto;
++
++create table public.conversations (
++  id uuid primary key default gen_random_uuid(),
++  property_id uuid references public.properties(id) on delete set null,
++  created_by uuid not null references public.profiles(id) on delete cascade,
++  user_low uuid not null references public.profiles(id) on delete cascade,
++  user_high uuid not null references public.profiles(id) on delete cascade,
++  created_at timestamptz not null default now(),
++  last_message_at timestamptz,
++  constraint conversations_distinct_users check (user_low <> user_high)
++);
++create unique index conversations_identity_idx on public.conversations
++  (user_low, user_high, coalesce(property_id, '00000000-0000-0000-0000-000000000000'::uuid));
++create index conversations_recent_idx on public.conversations(last_message_at desc nulls last, created_at desc);
++
++create table public.conversation_participants (
++  conversation_id uuid not null references public.conversations(id) on delete cascade,
++  user_id uuid not null references public.profiles(id) on delete cascade,
++  joined_at timestamptz not null default now(),
++  primary key (conversation_id, user_id)
++);
++create index conversation_participants_user_idx on public.conversation_participants(user_id, conversation_id);
++
++create table public.messages (
++  id uuid primary key default gen_random_uuid(),
++  conversation_id uuid not null references public.conversations(id) on delete cascade,
++  sender_id uuid not null references public.profiles(id) on delete cascade,
++  content text not null check (length(trim(content)) > 0 and length(content) <= 5000),
++  created_at timestamptz not null default now()
++);
++create index messages_conversation_created_idx on public.messages(conversation_id, created_at asc, id asc);
++
++
++create or replace function public.is_conversation_participant(target_conversation uuid, target_user uuid default auth.uid())
++returns boolean language sql stable security definer set search_path = public
++as $$ select exists (select 1 from conversation_participants cp where cp.conversation_id = target_conversation and cp.user_id = target_user); $$;
++
++revoke all on function public.is_conversation_participant(uuid, uuid) from public;
++grant execute on function public.is_conversation_participant(uuid, uuid) to authenticated;
++
++
++alter table public.conversations enable row level security;
++alter table public.conversation_participants enable row level security;
++alter table public.messages enable row level security;
++
++-- Grants permit authenticated clients to use the tables; RLS remains the authority.
++grant select on public.conversations, public.conversation_participants, public.messages to authenticated;
++grant insert on public.messages to authenticated;
++
++create policy "Participants read conversations" on public.conversations for select to authenticated
++  using (public.is_conversation_participant(id, auth.uid()));
++create policy "Participants read participant rows" on public.conversation_participants for select to authenticated
++  using (public.is_conversation_participant(conversation_id, auth.uid()));
++create policy "Participants read messages" on public.messages for select to authenticated
++  using (public.is_conversation_participant(conversation_id, auth.uid()));
++create policy "Participants send as self" on public.messages for insert to authenticated
++  with check (sender_id = auth.uid() and public.is_conversation_participant(conversation_id, auth.uid()) and length(trim(content)) > 0 and length(content) <= 5000);
++
++-- Conversation creation is atomic, pair/property-specific, and only available to authenticated users.
++create or replace function public.start_conversation(other_user_id uuid, property_id uuid default null)
++returns uuid language plpgsql security definer set search_path = public
++as $$
++declare
++  current_user_id uuid := auth.uid();
++  first_user uuid;
++  second_user uuid;
++  conversation_uuid uuid;
++  lock_key bigint;
++begin
++  if current_user_id is null then raise exception 'Authentication required'; end if;
++  if other_user_id is null or other_user_id = current_user_id then raise exception 'Invalid conversation participant'; end if;
++  if not exists (select 1 from profiles where id = other_user_id) then raise exception 'Participant not found'; end if;
++  if property_id is not null then
++    if not exists (select 1 from properties where id = property_id and status = 'active') then raise exception 'Property not found or inactive'; end if;
++    if not exists (select 1 from properties where id = property_id and owner_id in (current_user_id, other_user_id)) then raise exception 'Conversation participants must include the property owner'; end if;
++  end if;
++  first_user := least(current_user_id, other_user_id);
++  second_user := greatest(current_user_id, other_user_id);
++  lock_key := hashtextextended(first_user::text || second_user::text || coalesce(property_id::text, 'general'), 0);
++  perform pg_advisory_xact_lock(lock_key);
++  select id into conversation_uuid from conversations c where c.user_low = first_user and c.user_high = second_user and c.property_id is not distinct from property_id limit 1;
++  if conversation_uuid is null then
++    insert into conversations(property_id, created_by, user_low, user_high)
++    values (property_id, current_user_id, first_user, second_user) returning id into conversation_uuid;
++    insert into conversation_participants(conversation_id, user_id) values (conversation_uuid, first_user), (conversation_uuid, second_user);
++  end if;
++  return conversation_uuid;
++end;
++$$;
++revoke all on function public.start_conversation(uuid, uuid) from public;
++grant execute on function public.start_conversation(uuid, uuid) to authenticated;
++
++
++create or replace function public.touch_conversation_after_message()
++returns trigger language plpgsql security definer set search_path = public
++as $$ begin update conversations set last_message_at = new.created_at where id = new.conversation_id; return new; end; $$;
++create trigger messages_touch_conversation after insert on public.messages for each row execute function public.touch_conversation_after_message();
++
++-- Participant profile names are visible only to users sharing a conversation.
++drop policy if exists "Users can view own profile" on public.profiles;
++create policy "Users can view own or chat participant profiles" on public.profiles for select to authenticated
++  using (id = auth.uid() or exists (
++    select 1 from conversation_participants mine
++    join conversation_participants theirs on theirs.conversation_id = mine.conversation_id
++    where mine.user_id = auth.uid() and theirs.user_id = profiles.id
++  ));
++
++-- Enable Postgres Changes for messages if it is not already in the publication.
++do $$ begin
++  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'messages') then
++    alter publication supabase_realtime add table public.messages;
++  end if;
++exception when undefined_object then null; end $$;
