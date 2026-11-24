@@ -37,7 +37,7 @@ const mockSupabase: any = {
 };
 
 class Query {
-  table: string; operation = 'select'; payload: any; filters: Array<[string, any]> = []; queryText?: string; limitCount?: number;
+  table: string; operation = 'select'; payload: any; filters: Array<[string, any]> = []; queryText?: string; limitCount?: number; orderColumn?: string; orderAscending = true;
   constructor(table: string) { this.table = table; }
   select(_columns?: string) { return this; }
   insert(payload: any) { this.operation = 'insert'; this.payload = payload; return this; }
@@ -46,7 +46,7 @@ class Query {
   eq(column: string, value: any) { this.filters.push([column, value]); return this; }
   lt(column: string, value: any) { this.filters.push([`${column}__lt`, value]); return this; }
   or(query: string) { this.queryText = query; return this; }
-  order(_column: string, _options?: any) { return this; }
+  order(column: string, options?: any) { this.orderColumn = column; this.orderAscending = options?.ascending ?? true; return this; }
   limit(count: number) { this.limitCount = count; return this; }
   async single() { const result = this.execute(); return { data: result.data?.[0] ?? null, error: result.error }; }
   execute() {
@@ -63,17 +63,26 @@ class Query {
     }
     if (this.operation === 'delete') { const before = rows.length; const kept = rows.filter((row: any) => !this.filters.every(([key, value]) => row[key] === value)); state[this.table] = kept; return { data: rows.slice(0, before - kept.length), error: null }; }
     let filtered = rows.filter((row: any) => this.filters.every(([key, value]) => key.endsWith('__lt') ? row[key.replace('__lt', '')] < value : row[key] === value));
+    if (this.orderColumn) {
+      filtered = [...filtered].sort((a: any, b: any) => {
+        const left = a[this.orderColumn!]; const right = b[this.orderColumn!];
+        const comparison = left < right ? -1 : left > right ? 1 : 0;
+        return this.orderAscending ? comparison : -comparison;
+      });
+    }
     if (this.limitCount) filtered = filtered.slice(0, this.limitCount); return { data: filtered, error: null };
   }
   then(resolve: Function, reject?: Function) { return Promise.resolve(this.execute()).then(resolve as any, reject as any); }
 }
 
 jest.mock('../../../lib/supabase', () => ({ supabase: mockSupabase }));
-import { createProperty, listProperties, getProperty } from '../../marketplace/services/propertyService';
-import { startConversation } from '../../messaging/services/conversationService';
-import { sendMessage, getMessages, subscribeToMessages } from '../../messaging/services/messageService';
-import { startCall, transitionCall, requestCallToken } from '../../calling/services/callService';
-import { supabase } from '../../../lib/supabase';
+// Require services only after the in-memory mock has been declared. Jest hoists
+// jest.mock calls, but static imports can evaluate before the mock object is ready.
+const { createProperty, listProperties, getProperty } = require('../../marketplace/services/propertyService');
+const { startConversation } = require('../../messaging/services/conversationService');
+const { sendMessage, getMessages, subscribeToMessages } = require('../../messaging/services/messageService');
+const { startCall, transitionCall, requestCallToken } = require('../../calling/services/callService');
+const { supabase } = require('../../../lib/supabase');
 
 
 const draft: any = { title: 'Seller plot', description: 'Workflow listing', price: 120000, area: 900, area_unit: 'sqft', location: 'Test City', latitude: 10, longitude: 20, property_type: 'land' };
