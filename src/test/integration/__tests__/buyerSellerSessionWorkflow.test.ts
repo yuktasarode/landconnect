@@ -1,5 +1,5 @@
-import { createIndependentSessions } from '../helpers/independentSessions';
-import { createRealtimeHarness } from '../helpers/realtimeHarness';
+import { createIndependentSessions } from '../../helpers/independentSessions';
+import { createRealtimeHarness } from '../../helpers/realtimeHarness';
 
 type MessageEvent = { id: string; from: string; to: string; body: string };
 

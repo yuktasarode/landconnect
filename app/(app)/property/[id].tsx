@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Image, ScrollView, Pressable, StyleSheet, Tex
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../../src/features/auth/AuthProvider';
 import { canContactOwner, canManageListing } from '../../../src/features/auth/permissions';
+import { errorMessage } from '../../../src/lib/errors';
 import { startConversation } from '../../../src/features/messaging/services/conversationService';
 import { getProperty } from '../../../src/features/marketplace/services/propertyService';
 import type { PropertyListing } from '../../../src/features/marketplace/types';
@@ -20,7 +21,7 @@ export default function PropertyDetailScreen() {
     if (!property || !canContact || contacting) return;
     setContacting(true);
     try { const conversationId = await startConversation(property.owner_id, property.id); router.push({ pathname: '/(app)/messages/[conversationId]', params: { conversationId } }); }
-    catch (e) { Alert.alert('Unable to start conversation', e instanceof Error ? e.message : 'Please try again.'); }
+    catch (e) { Alert.alert('Unable to start conversation', errorMessage(e, 'Please try again.')); }
     finally { setContacting(false); }
   }
   const images = property.property_images?.slice().sort((a,b) => a.sort_order - b.sort_order) ?? [];

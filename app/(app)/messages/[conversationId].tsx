@@ -8,6 +8,7 @@ import type { Conversation, Message } from '../../../src/features/messaging/type
 import MessageBubble from '../../../src/features/messaging/components/MessageBubble';
 import CallAction from '../../../src/features/calling/components/CallAction';
 import Screen from '../../../src/components/screen';
+import { errorMessage } from '../../../src/lib/errors';
 export default function ChatScreen() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const { user } = useAuth();
@@ -22,12 +23,12 @@ export default function ChatScreen() {
   const listRef = useRef<FlatList<Message>>(null);
   const appendUnique = useCallback((message: Message) => setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]), []);
   useEffect(() => { if (!conversationId) return; let alive = true;
-    Promise.all([getConversation(conversationId), getMessages(conversationId)]).then(([details, history]) => { if (alive) { setConversation(details); setMessages((current) => { const byId = new Map([...history.messages, ...current].map((message) => [message.id, message] as const)); return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)); }); setHasMore(history.hasMore); } }).catch((e) => { if (alive) setError(e instanceof Error ? e.message : 'Unable to load chat'); }).finally(() => { if (alive) setLoading(false); });
+    Promise.all([getConversation(conversationId), getMessages(conversationId)]).then(([details, history]) => { if (alive) { setConversation(details); setMessages((current) => { const byId = new Map([...history.messages, ...current].map((message) => [message.id, message] as const)); return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)); }); setHasMore(history.hasMore); } }).catch((e) => { if (alive) setError(errorMessage(e, 'Unable to load chat')); }).finally(() => { if (alive) setLoading(false); });
     const unsubscribe = subscribeToMessages(conversationId, appendUnique);
     return () => { alive = false; unsubscribe(); };
   }, [conversationId, appendUnique]);
-  async function loadOlder() { if (!hasMore || loadingOlder || !messages.length) return; setLoadingOlder(true); try { const page = await getMessages(conversationId, messages[0].created_at); setMessages((current) => { const known = new Set(current.map((m) => m.id)); return [...page.messages.filter((m) => !known.has(m.id)), ...current]; }); setHasMore(page.hasMore); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load earlier messages'); } finally { setLoadingOlder(false); } }
-  async function submit() { const content = text.trim(); if (!content || !user || sending) return; setSending(true); setError(''); try { const message = await sendMessage(conversationId, user.id, content); appendUnique(message); setText(''); } catch (e) { setError(e instanceof Error ? e.message : 'Message failed to send'); } finally { setSending(false); } }
+  async function loadOlder() { if (!hasMore || loadingOlder || !messages.length) return; setLoadingOlder(true); try { const page = await getMessages(conversationId, messages[0].created_at); setMessages((current) => { const known = new Set(current.map((m) => m.id)); return [...page.messages.filter((m) => !known.has(m.id)), ...current]; }); setHasMore(page.hasMore); } catch (e) { setError(errorMessage(e, 'Unable to load earlier messages')); } finally { setLoadingOlder(false); } }
+  async function submit() { const content = text.trim(); if (!content || !user || sending) return; setSending(true); setError(''); try { const message = await sendMessage(conversationId, user.id, content); appendUnique(message); setText(''); } catch (e) { setError(errorMessage(e, 'Message failed to send')); } finally { setSending(false); } }
   const otherParticipant = conversation?.conversation_participants.find((p) => p.user_id !== user?.id);
   const otherName = otherParticipant?.profile?.full_name ?? 'Conversation';
   return <Screen backgroundColor="#fff"><View style={styles.screen}><View style={styles.header}><Pressable onPress={() => router.back()}><Text style={styles.back}>‹</Text></Pressable><View style={styles.headText}><Text style={styles.name}>{otherName}</Text>{conversation?.property?.title && <Text style={styles.property} numberOfLines={1}>{conversation.property.title}</Text>}</View><CallAction conversationId={conversationId} receiverId={otherParticipant?.user_id ?? ""} callType="audio" /><CallAction conversationId={conversationId} receiverId={otherParticipant?.user_id ?? ""} callType="video" /></View>

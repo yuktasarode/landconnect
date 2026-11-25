@@ -12,6 +12,7 @@ import { useAuth } from '../../../src/features/auth/AuthProvider';
 import CallRoom from '../../../src/features/calling/components/CallRoom';
 import { describeEndedCall, END_SCREEN_MS, initialsFor, RING_TIMEOUT_MS } from '../../../src/features/calling/callUi';
 import { isTerminalCall, type CallAction, type CallRecord } from '../../../src/features/calling/types/call';
+import { errorMessage } from '../../../src/lib/errors';
 
 type Credentials = { serverUrl: string; token: string };
 
@@ -67,7 +68,7 @@ export default function CallingScreen() {
       .then((creds) => setCredentials(creds))
       .catch((error) => {
         tokenRequestedFor.current = null;
-        Alert.alert('Call could not connect', error instanceof Error ? error.message : 'Unable to prepare the call.');
+        Alert.alert('Call could not connect', errorMessage(error, 'Unable to prepare the call.'));
         void transitionCall(call.id, 'end').then(applyCall).catch(() => {});
       });
   }, [call, applyCall]);
@@ -108,7 +109,7 @@ export default function CallingScreen() {
       // The other side may have changed the state first; refresh instead of erroring.
       const latest = await getCall(current.id).catch(() => null);
       if (latest) applyCall(latest);
-      else Alert.alert('Call update failed', e instanceof Error ? e.message : 'Please try again.');
+      else Alert.alert('Call update failed', errorMessage(e, 'Please try again.'));
     } finally {
       setBusy(false);
     }
