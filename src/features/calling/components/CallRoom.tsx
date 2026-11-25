@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View, type Permission } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   AudioSession,
   LiveKitRoom,
@@ -13,6 +13,7 @@ import {
 import { ConnectionState, Track, type LocalVideoTrack } from 'livekit-client';
 import type { CallType } from '../types/call';
 import { audioOutputFor, formatDuration, initialsFor } from '../callUi';
+import { permissionMessage, requestCallPermissions } from '../callPermissions';
 
 export type CallRoomProps = {
   serverUrl: string;
@@ -25,14 +26,6 @@ export type CallRoomProps = {
   onError: (message: string) => void;
 };
 
-async function ensureAndroidPermissions(callType: CallType): Promise<boolean> {
-  if (Platform.OS !== 'android') return true; // iOS prompts automatically using Info.plist strings.
-  const wanted: Permission[] = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
-  if (callType === 'video') wanted.push(PermissionsAndroid.PERMISSIONS.CAMERA);
-  const result = await PermissionsAndroid.requestMultiple(wanted);
-  return wanted.every((p) => result[p] === PermissionsAndroid.RESULTS.GRANTED);
-}
-
 /** Joins the LiveKit room for an accepted call and renders the in-call UI. */
 export default function CallRoom(props: CallRoomProps) {
   const { callType, onError } = props;
@@ -41,9 +34,11 @@ export default function CallRoom(props: CallRoomProps) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const granted = await ensureAndroidPermissions(callType).catch(() => false);
-      if (!granted) {
-        onError(callType === 'video' ? 'Camera and microphone permission are required for video calls.' : 'Microphone permission is required for calls.');
+      // Normally already granted before placing/accepting the call; this is a last safety net.
+      const result = await requestCallPermissions(callType);
+      if (!active) return;
+      if (result !== 'granted') {
+        onError(permissionMessage(callType));
         return;
       }
       await AudioSession.startAudioSession().catch(() => {});

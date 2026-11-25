@@ -13,6 +13,7 @@ import CallRoom from '../../../src/features/calling/components/CallRoom';
 import { describeEndedCall, END_SCREEN_MS, initialsFor, RING_TIMEOUT_MS } from '../../../src/features/calling/callUi';
 import { isTerminalCall, type CallAction, type CallRecord } from '../../../src/features/calling/types/call';
 import { errorMessage } from '../../../src/lib/errors';
+import { ensureCallPermissions } from '../../../src/features/calling/callPermissions';
 
 type Credentials = { serverUrl: string; token: string };
 
@@ -115,6 +116,16 @@ export default function CallingScreen() {
     }
   }, [applyCall]);
 
+  // Ask for mic/camera while the call is still ringing, so a refusal never drops a connected call.
+  const accept = useCallback(async () => {
+    const current = callRef.current;
+    if (!current) return;
+    setBusy(true);
+    const allowed = await ensureCallPermissions(current.call_type);
+    setBusy(false);
+    if (allowed) await act('accept');
+  }, [act]);
+
   const hangUp = useCallback(() => { void act('end'); }, [act]);
   const onMediaError = useCallback((message: string) => {
     Alert.alert('Call problem', message);
@@ -168,7 +179,7 @@ export default function CallingScreen() {
           {call.status === 'ringing' && !isCaller && (
             <>
               <RoundButton label="Decline" color="#e0403a" glyph="✕" onPress={() => void act('reject')} disabled={busy} />
-              <RoundButton label="Accept" color="#25a35a" glyph={kind === 'video' ? '🎥' : '📞'} onPress={() => void act('accept')} disabled={busy} />
+              <RoundButton label="Accept" color="#25a35a" glyph={kind === 'video' ? '🎥' : '📞'} onPress={() => void accept()} disabled={busy} />
             </>
           )}
           {call.status === 'ringing' && isCaller && (
