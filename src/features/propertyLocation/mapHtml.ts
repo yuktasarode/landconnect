@@ -58,10 +58,9 @@ export type MapHtmlOptions = {
 function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
-/**
- * Builds a self-contained Leaflet page using OpenStreetMap data (CARTO raster tiles, no API key).
- * The page talks to React Native through postMessage and exposes window.lcSetPicked / lcFocus.
- */
+//  Builds a self-contained Leaflet page using OpenStreetMap's standard tiles (no API key).
+//  The page talks to React Native through postMessage and exposes window.lcSetPicked / lcFocus.
+ 
 export function buildMapHtml(options: MapHtmlOptions): string {
   const config = {
     markers: options.markers,
@@ -103,9 +102,11 @@ export function buildMapHtml(options: MapHtmlOptions): string {
     zoomControl: cfg.interactive, dragging: cfg.interactive, touchZoom: cfg.interactive,
     scrollWheelZoom: cfg.interactive, doubleClickZoom: cfg.interactive, boxZoom: false, keyboard: false, tap: cfg.interactive
   }).setView([cfg.center.latitude, cfg.center.longitude], cfg.zoom);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  // Standard OpenStreetMap tiles: no API key. Leaflet sends the page's Referer (the WebView baseUrl),
+  // as the OSM tile usage policy asks. CARTO basemaps were dropped: they now return "API key required" tiles.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
 
   var pins = {};
