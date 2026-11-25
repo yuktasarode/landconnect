@@ -15,6 +15,68 @@
 | Calling infrastructure | LiveKit token endpoint | Call authorization and token issuance preparation |
 | Testing | Jest, TypeScript | Unit, integration and type checks |
 
+
+### Mobile Application
+- **React Native:** Cross-platform mobile application development.
+- **Expo:** Application development, bundling and build tooling.
+- **TypeScript:** Type-safe application logic and component development.
+- **Expo Router:** File-based navigation and route management.
+- **React:** Component-based UI architecture.
+
+### Backend and Database
+- **Supabase:** Backend-as-a-Service providing authentication, database, storage and realtime capabilities.
+- **PostgreSQL:** Relational database for users, properties, conversations, messages and call records.
+- **Supabase Auth:** Email/password authentication and session management.
+- **PostgreSQL Row Level Security (RLS):** Database-level authorization and access control.
+- **Supabase Realtime:** Realtime message and application state updates.
+- **Supabase Storage:** Property image storage and retrieval.
+- **Supabase Edge Functions:** Server-side functionality, including the LiveKit token endpoint.
+
+### Communication and Calling
+- **LiveKit:** Intended infrastructure for in-app audio/video communication and room-based calling.
+- **LiveKit Token API:** Backend endpoint for generating call access tokens.
+
+
+### Maps and Geolocation
+- **Geographical Coordinates (Latitude/Longitude):** Property location storage and validation.
+- **External Maps URL Integration:** Opens property locations in an external maps application.
+
+*Note: Native interactive maps and map-based location selection are not yet implemented.*
+
+### Testing and Quality Assurance
+- **Jest:** Unit and integration testing.
+- **TypeScript Compiler:** Static type checking.
+- **Supabase Integration Tests:** Validation of backend workflows against a dedicated test project.
+- **Manual Testing:** Authentication, marketplace, messaging, authorization and device-level verification.
+
+### Development and Build Tools
+- **Node.js:** JavaScript runtime for development tooling.
+- **npm:** Dependency and package management.
+- **Expo CLI:** Development server and application bundling.
+- **EAS Build:** Android application build and packaging, where configured.
+- **Git and GitHub:** Version control and source-code management.
+
+### Architecture Summary
+
+| Layer | Technologies |
+|---|---|
+| Mobile frontend | React Native, React, TypeScript |
+| Application framework | Expo |
+| Navigation | Expo Router |
+| Backend services | Supabase |
+| Database | PostgreSQL |
+| Authentication | Supabase Auth |
+| Authorization | PostgreSQL RLS |
+| Realtime | Supabase Realtime |
+| File storage | Supabase Storage |
+| Serverless backend | Supabase Edge Functions |
+| Calling infrastructure | LiveKit (partial integration) |
+| Geolocation | Latitude/Longitude, external Maps URLs |
+| Testing | Jest, TypeScript |
+| Build tooling | Node.js, npm, Expo CLI, EAS Build |
+| Version control | Git, GitHub |
+
+
 ### System Architecture
 
 LandConnect follows a feature-oriented React Native architecture with Supabase providing backend services.
