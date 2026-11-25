@@ -35,8 +35,8 @@ describe('LoginScreen', () => {
   it('signs in and goes home', async () => {
     mockSignIn.mockResolvedValue({});
     const screen = await render(<LoginScreen />);
-    await fireEvent.changeText(screen.getByPlaceholderText('Email'), ' a@b.com ');
-    await fireEvent.changeText(screen.getByPlaceholderText('Password'), 'password123');
+    await fireEvent.changeText(screen.getByPlaceholderText('you@example.com'), ' a@b.com ');
+    await fireEvent.changeText(screen.getByPlaceholderText('Enter your password'), 'password123');
     await fireEvent.press(screen.getByRole('button', { name: 'Login' }));
     await waitFor(() => expect(mockSignIn).toHaveBeenCalledWith('a@b.com', 'password123'));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(app)/home'));

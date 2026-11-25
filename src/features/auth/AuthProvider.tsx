@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useState,
   useRef,
+  useCallback,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
@@ -19,6 +20,9 @@ type AuthContextType = {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
+  /** Set when the signed-in user's profile (and therefore role) could not be loaded. */
+  profileError: string | null;
+  refreshProfile: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -26,6 +30,8 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   profile: null,
   loading: true,
+  profileError: null,
+  refreshProfile: async () => {},
 });
 
 export function AuthProvider({
@@ -36,7 +42,9 @@ export function AuthProvider({
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const profileRequestId = useRef(0);
+  const fetchProfileRef = useRef<(userId: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
     let mounted = true;
@@ -54,11 +62,14 @@ export function AuthProvider({
       if (error) {
         console.error('Profile fetch error:', error.message);
         setProfile(null);
+        setProfileError(error.message || 'Could not load your account');
         return;
       }
 
+      setProfileError(null);
       setProfile(data);
     }
+    fetchProfileRef.current = fetchProfile;
 
     async function initialize() {
       const requestIdAtStart = profileRequestId.current;
@@ -93,6 +104,7 @@ export function AuthProvider({
 
       if (!newSession) {
         setProfile(null);
+        setProfileError(null);
         return;
       }
 
@@ -110,6 +122,11 @@ export function AuthProvider({
     };
   }, []);
 
+  const userId = session?.user?.id;
+  const refreshProfile = useCallback(async () => {
+    if (userId) await fetchProfileRef.current(userId);
+  }, [userId]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -117,6 +134,8 @@ export function AuthProvider({
         user: session?.user ?? null,
         profile,
         loading,
+        profileError,
+        refreshProfile,
       }}
     >
       {children}

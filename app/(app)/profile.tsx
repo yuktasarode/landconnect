@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 import { router } from 'expo-router';
 import { useAuth } from '../../src/features/auth/AuthProvider';
 import { signOut } from '../../src/features/auth/authService';
+import { canSell, roleLabel } from '../../src/features/auth/permissions';
 
 export default function ProfileScreen() {
   const { user, profile, loading } = useAuth();
@@ -20,8 +21,8 @@ export default function ProfileScreen() {
     <View style={styles.avatar}><Text style={styles.avatarText}>{(profile?.full_name?.trim()?.[0] || user?.email?.[0] || 'U').toUpperCase()}</Text></View>
     <Text style={styles.name}>{profile?.full_name || 'LandConnect user'}</Text>
     <Text style={styles.email}>{user?.email || 'No email available'}</Text>
-    <View style={styles.card}><Text style={styles.label}>Account role</Text><Text style={styles.value}>{profile?.role || 'Not available'}</Text><Text style={styles.label}>User ID</Text><Text selectable style={styles.value}>{user?.id || '—'}</Text></View>
-    <Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.action}><Text style={styles.actionText}>My listings</Text></Pressable>
+    <View style={styles.card}><Text style={styles.label}>Account role</Text><Text style={styles.value}>{profile ? roleLabel(profile.role) : 'Not available'}</Text><Text style={styles.label}>User ID</Text><Text selectable style={styles.value}>{user?.id || '—'}</Text></View>
+    {canSell(profile?.role) && <Pressable onPress={() => router.push('/(app)/my-listings')} style={styles.action}><Text style={styles.actionText}>My listings</Text></Pressable>}
     <Pressable onPress={() => router.push('/(app)/messages')} style={styles.action}><Text style={styles.actionText}>Messages</Text></Pressable>
     <Pressable onPress={logout} disabled={busy} style={styles.logout}><Text style={styles.logoutText}>{busy ? 'Logging out…' : 'Log out'}</Text></Pressable>
   </View>;

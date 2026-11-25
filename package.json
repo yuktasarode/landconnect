@@ -60,7 +60,8 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:supabase": "node ./scripts/supabase-integration-test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:db": "bash ./scripts/test-db.sh"
   },
   "private": true
 }

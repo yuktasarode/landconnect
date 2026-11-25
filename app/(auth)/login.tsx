@@ -6,6 +6,7 @@ import {
   Button,
   Alert,
   StyleSheet,
+  ScrollView,
 } from 'react-native';
 import { Link, router } from 'expo-router';
 import { signIn } from '../../src/features/auth/authService';
@@ -31,12 +32,16 @@ export default function LoginScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Welcome back</Text>
       <Text style={styles.subtitle}>Login to LandConnect</Text>
 
+      <Text style={styles.label}>Email</Text>
       <TextInput
-        placeholder="Email"
+        placeholder="you@example.com"
+        placeholderTextColor="#8a949c"
+        autoComplete="email"
+        textContentType="emailAddress"
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="email-address"
@@ -45,9 +50,13 @@ export default function LoginScreen() {
         style={styles.input}
       />
 
+      <Text style={styles.label}>Password</Text>
       <TextInput
-        placeholder="Password"
+        placeholder="Enter your password"
+        placeholderTextColor="#8a949c"
         secureTextEntry
+        autoComplete="password"
+        textContentType="password"
         value={password}
         onChangeText={setPassword}
         style={styles.input}
@@ -70,16 +79,19 @@ export default function LoginScreen() {
       <Link href={{ pathname: '/(auth)/signup', params: { role: 'broker' } }} style={styles.sellLink}>
         Register as a broker
       </Link>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: '#ffffff' },
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: '#ffffff',
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
   },
   title: {
     fontSize: 30,
@@ -97,7 +109,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 14,
     marginBottom: 14,
+    color: '#1f2a24',
+    backgroundColor: '#ffffff',
   },
+  label: { fontSize: 14, fontWeight: '600', color: '#33453a', marginBottom: 6 },
   link: {
     marginTop: 12,
     textAlign: 'center',

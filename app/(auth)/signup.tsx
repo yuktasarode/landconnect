@@ -6,6 +6,7 @@ import {
   Button,
   Alert,
   StyleSheet,
+  ScrollView,
   Pressable,
 } from 'react-native';
 import { Link, router, useLocalSearchParams } from 'expo-router';
@@ -54,7 +55,7 @@ export default function SignupScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Create account</Text>
       <Text style={styles.subtitle}>{roleOption.heading}</Text>
 
@@ -82,15 +83,23 @@ export default function SignupScreen() {
         ))}
       </View>
 
+      <Text style={styles.label}>Full name</Text>
       <TextInput
-        placeholder="Full name"
+        placeholder="e.g. Priya Sharma"
+        placeholderTextColor="#8a949c"
+        autoComplete="name"
+        textContentType="name"
         value={name}
         onChangeText={setName}
         style={styles.input}
       />
 
+      <Text style={styles.label}>Email</Text>
       <TextInput
-        placeholder="Email"
+        placeholder="you@example.com"
+        placeholderTextColor="#8a949c"
+        autoComplete="email"
+        textContentType="emailAddress"
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="email-address"
@@ -99,13 +108,20 @@ export default function SignupScreen() {
         style={styles.input}
       />
 
+      <Text style={styles.label}>Password</Text>
       <TextInput
-        placeholder="Password (minimum 8 characters)"
+        placeholder="Create a password"
+        placeholderTextColor="#8a949c"
         secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
         value={password}
         onChangeText={setPassword}
         style={styles.input}
       />
+      <Text style={[styles.hint, password.length > 0 && password.length < 8 && styles.hintError]}>
+        Minimum 8 characters{password.length > 0 && password.length < 8 ? ` (${8 - password.length} more)` : ''}
+      </Text>
 
       <Button
         title={loading ? 'Creating account...' : 'Sign up'}
@@ -119,22 +135,26 @@ export default function SignupScreen() {
         onPress={handleSignup}
       />
 
-      <Link href="/(auth)/login" style={styles.link}>
-        Already have an account? Login
-      </Link>
+      <Text style={styles.link}>
+        Already have an account?{' '}
+        <Link href="/(auth)/login" style={styles.loginLink}>Login</Link>
+      </Text>
       <Link href="/(auth)/welcome" style={styles.backLink}>
         ‹ Choose a different account type
       </Link>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: '#ffffff' },
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: '#ffffff',
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
   },
   title: {
     fontSize: 30,
@@ -152,7 +172,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 14,
     marginBottom: 14,
+    color: '#1f2a24',
+    backgroundColor: '#ffffff',
   },
+  label: { fontSize: 14, fontWeight: '600', color: '#33453a', marginBottom: 6 },
+  hint: { marginTop: -8, marginBottom: 16, fontSize: 12, color: '#66737b' },
+  hintError: { color: '#b42318' },
+  loginLink: { color: '#1a73e8', fontWeight: '700' },
   roleLabel: { fontSize: 14, fontWeight: '700', marginBottom: 8, color: '#33453a' },
   roleOptions: { flexDirection: 'row', borderWidth: 1, borderColor: '#205744', borderRadius: 10, overflow: 'hidden', marginBottom: 12 },
   roleOption: { flex: 1, alignItems: 'center', paddingVertical: 10 },
@@ -165,5 +191,6 @@ const styles = StyleSheet.create({
   link: {
     marginTop: 24,
     textAlign: 'center',
+    color: '#33453a',
   },
 });

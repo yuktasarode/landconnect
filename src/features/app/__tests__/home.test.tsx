@@ -5,6 +5,7 @@ const mockReplace = jest.fn();
 const mockUseAuth = jest.fn();
 const mockListProperties = jest.fn();
 
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({ router: { push: (...args: any[]) => mockPush(...args), replace: (...args: any[]) => mockReplace(...args) } }));
 jest.mock('../../auth/AuthProvider', () => ({ useAuth: () => mockUseAuth() }));
 jest.mock('../../auth/authService', () => ({ signOut: jest.fn() }));
@@ -30,9 +31,10 @@ describe('DiscoverScreen', () => {
     const { getByText } = await render(<DiscoverScreen />);
     await waitFor(() => expect(getByText('No properties found')).toBeTruthy());
   });
-  it('opens my listings from the header', async () => {
-    const { getAllByText } = await render(<DiscoverScreen />);
-    fireEvent.press(getAllByText('My listings')[0]);
+  it('opens my listings from the header menu', async () => {
+    const { getByLabelText, getByText } = await render(<DiscoverScreen />);
+    await fireEvent.press(getByLabelText('Open menu'));
+    await fireEvent.press(getByText('My listings'));
     expect(mockPush).toHaveBeenCalledWith('/(app)/my-listings');
   });
 });
@@ -63,9 +65,10 @@ describe('DiscoverScreen workflow edges', () => {
     await fireEvent.press(screen.getByText('Try again'));
     await waitFor(() => expect(screen.getByText('No properties found')).toBeTruthy());
   });
-  it('navigates to profile from header', async () => {
+  it('navigates to profile from header menu', async () => {
     const screen = await render(<DiscoverScreen />);
-    fireEvent.press(screen.getAllByText('Profile')[0]); // Header action; bottom navigation also contains 'Profile'.
+    await fireEvent.press(screen.getByLabelText('Open menu'));
+    await fireEvent.press(screen.getByText('Profile'));
     expect(mockPush).toHaveBeenCalledWith('/(app)/profile');
   });
 });

@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../../src/features/auth/AuthProvider';
+import { canSell } from '../../src/features/auth/permissions';
+import AccessNotice from '../../src/components/access-notice';
 import PropertyCard from '../../src/features/marketplace/components/PropertyCard';
 import {
   listMyProperties,
@@ -20,7 +22,8 @@ import type { PropertyListing } from '../../src/features/marketplace/types';
 
 
 export default function MyListingsScreen() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const isBuyer = profile?.role === 'buyer';
   const [items, setItems] = useState<PropertyListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -28,7 +31,7 @@ export default function MyListingsScreen() {
 
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!user || isBuyer) return;
     try {
       setError('');
       setItems(await listMyProperties(user.id));
@@ -38,7 +41,7 @@ export default function MyListingsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user]);
+  }, [user, isBuyer]);
   useEffect(() => { load(); }, [load]);
 
 
@@ -64,6 +67,10 @@ export default function MyListingsScreen() {
     );
   }
 
+
+  if (profile && !canSell(profile.role)) {
+    return <AccessNotice title="Listings are for sellers and brokers" message="Your buyer account can browse Discover and contact owners." actions={[{ label: 'Back to Discover', onPress: () => router.replace('/(app)/home') }]} />;
+  }
 
   return (
     <View style={styles.screen}>

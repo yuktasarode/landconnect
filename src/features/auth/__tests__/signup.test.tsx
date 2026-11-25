@@ -40,9 +40,9 @@ describe('SignupScreen', () => {
     expect(screen.getByText('Start selling on LandConnect')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Seller', selected: true })).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByPlaceholderText('Full name'), 'Sam Seller');
-    await fireEvent.changeText(screen.getByPlaceholderText('Email'), 'sam@example.com');
-    await fireEvent.changeText(screen.getByPlaceholderText('Password (minimum 8 characters)'), 'password123');
+    await fireEvent.changeText(screen.getByPlaceholderText('e.g. Priya Sharma'), 'Sam Seller');
+    await fireEvent.changeText(screen.getByPlaceholderText('you@example.com'), 'sam@example.com');
+    await fireEvent.changeText(screen.getByPlaceholderText('Create a password'), 'password123');
     await fireEvent.press(screen.getByRole('button', { name: 'Sign up' }));
     await waitFor(() => expect(mockSignUp).toHaveBeenCalledWith('sam@example.com', 'password123', 'Sam Seller', 'seller'));
   });
@@ -67,10 +67,10 @@ describe('SignupScreen', () => {
     const screen = await render(<SignupScreen />);
 
     expect(screen.getByText('Create account')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Full name')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Email')).toBeTruthy();
+    expect(screen.getByPlaceholderText('e.g. Priya Sharma')).toBeTruthy();
+    expect(screen.getByPlaceholderText('you@example.com')).toBeTruthy();
     expect(
-      screen.getByPlaceholderText('Password (minimum 8 characters)')
+      screen.getByPlaceholderText('Create a password')
     ).toBeTruthy();
   });
 
@@ -82,17 +82,17 @@ describe('SignupScreen', () => {
   ).toBeTruthy();
 
   await fireEvent.changeText(
-    screen.getByPlaceholderText('Full name'),
+    screen.getByPlaceholderText('e.g. Priya Sharma'),
     'Test User'
   );
 
   await fireEvent.changeText(
-    screen.getByPlaceholderText('Email'),
+    screen.getByPlaceholderText('you@example.com'),
     'test@example.com'
   );
 
   await fireEvent.changeText(
-    screen.getByPlaceholderText('Password (minimum 8 characters)'),
+    screen.getByPlaceholderText('Create a password'),
     'password123'
   );
 
@@ -112,17 +112,17 @@ describe('SignupScreen', () => {
     const screen = await render(<SignupScreen />);
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Full name'),
+      screen.getByPlaceholderText('e.g. Priya Sharma'),
       ' Test User '
     );
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Email'),
+      screen.getByPlaceholderText('you@example.com'),
       ' test@example.com '
     );
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Password (minimum 8 characters)'),
+      screen.getByPlaceholderText('Create a password'),
       'password123'
     );
 
@@ -151,17 +151,17 @@ describe('SignupScreen', () => {
     const screen = await render(<SignupScreen />);
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Full name'),
+      screen.getByPlaceholderText('e.g. Priya Sharma'),
       'Test User'
     );
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Email'),
+      screen.getByPlaceholderText('you@example.com'),
       'test@example.com'
     );
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Password (minimum 8 characters)'),
+      screen.getByPlaceholderText('Create a password'),
       'password123'
     );
 
@@ -178,17 +178,17 @@ describe('SignupScreen', () => {
     const screen = await render(<SignupScreen />);
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Full name'),
+      screen.getByPlaceholderText('e.g. Priya Sharma'),
       'Test User'
     );
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Email'),
+      screen.getByPlaceholderText('you@example.com'),
       'test@example.com'
     );
 
     await fireEvent.changeText(
-      screen.getByPlaceholderText('Password (minimum 8 characters)'),
+      screen.getByPlaceholderText('Create a password'),
       'password123'
     );
 
