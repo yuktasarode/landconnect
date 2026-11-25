@@ -3,6 +3,10 @@ import { supabase } from '../../../lib/supabase';
 import { startCall, transitionCall, requestCallToken } from '../services/callService';
 
 describe('callService', () => {
+  it('rejects invalid runtime call types before RPC', async () => {
+    await expect(startCall('conversation-1', 'receiver-1', 'screen-share' as any)).rejects.toThrow('Invalid call type');
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
   beforeEach(() => jest.clearAllMocks());
   it('creates a call through the authorized RPC', async () => {
     const call = { id: 'call-1', status: 'ringing' };

@@ -16,6 +16,7 @@ import {
   signIn,
   signOut,
   getProfile,
+  validateSignupInput,
 } from '../authService';
 
 const mockedSupabase = supabase as any;
@@ -26,6 +27,16 @@ describe('authService', () => {
   });
 
   describe('signUp', () => {
+    it('validates signup inputs before calling Supabase', async () => {
+      expect(validateSignupInput('bad-email', 'short', 'A')).toEqual([
+        'Enter a valid email address',
+        'Password must be at least 8 characters',
+        'Full name must be at least 2 characters',
+      ]);
+      await expect(signUp('bad-email', 'short', 'A')).rejects.toThrow('Enter a valid email address');
+      expect(mockedSupabase.auth.signUp).not.toHaveBeenCalled();
+    });
+
     it('calls Supabase signup with email, password and full name', async () => {
       const expectedData = {
         user: { id: 'user-123', email: 'test@example.com' },
@@ -49,11 +60,18 @@ describe('authService', () => {
         options: {
           data: {
             full_name: 'Test User',
+            role: 'buyer',
           },
         },
       });
 
       expect(result).toEqual(expectedData);
+    });
+
+    it('supports Seller and Broker role metadata', async () => {
+      mockedSupabase.auth.signUp.mockResolvedValue({ data: { user: { id: 'user-2' }, session: null }, error: null });
+      await signUp('seller@example.com', 'password123', 'Seller User', 'seller');
+      expect(mockedSupabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({ options: { data: { full_name: 'Seller User', role: 'seller' } } }));
     });
 
     it('throws when Supabase signup fails', async () => {

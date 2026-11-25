@@ -22,6 +22,10 @@ describe('marketplace service integration boundaries', () => {
     await expect(createProperty(propertyDraft, 'seller-test-001')).rejects.toThrow('database denied');
     await expect(updateProperty('p1', propertyDraft)).rejects.toThrow('database denied');
   });
+  it('rejects invalid property status before a database call', async () => {
+    await expect(setPropertyStatus('p1', 'unknown' as any)).rejects.toThrow('Invalid property status');
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
   it('sets status using the service API', async () => {
     const single = jest.fn().mockResolvedValue({ data: { ...property, status: 'inactive' }, error: null }); const select = jest.fn().mockReturnValue({ single }); const eq = jest.fn().mockReturnValue({ select }); const update = jest.fn().mockReturnValue({ eq });
     (supabase.from as jest.Mock).mockReturnValue({ update });

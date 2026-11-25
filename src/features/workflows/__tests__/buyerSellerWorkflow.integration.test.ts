@@ -78,7 +78,7 @@ class Query {
 jest.mock('../../../lib/supabase', () => ({ supabase: mockSupabase }));
 // Require services only after the in-memory mock has been declared. Jest hoists
 // jest.mock calls, but static imports can evaluate before the mock object is ready.
-const { createProperty, listProperties, getProperty } = require('../../marketplace/services/propertyService');
+const { createProperty, updateProperty, listProperties, getProperty } = require('../../marketplace/services/propertyService');
 const { startConversation } = require('../../messaging/services/conversationService');
 const { sendMessage, getMessages, subscribeToMessages } = require('../../messaging/services/messageService');
 const { startCall, transitionCall, requestCallToken } = require('../../calling/services/callService');
@@ -97,6 +97,16 @@ describe('Buyer/Seller service workflow integration', () => {
     expect(buyerResults).toHaveLength(1);
     expect(buyerResults[0].id).toBe(created.id);
     expect((await getProperty(created.id)).title).toBe(draft.title);
+  });
+  it('Seller edits a listing and updated coordinates persist through service retrieval', async () => {
+    const created = await createProperty(draft, 'seller-1');
+    const updated = await updateProperty(created.id, { ...draft, title: 'Updated plot', latitude: 18.52, longitude: 73.86 });
+    expect(updated.title).toBe('Updated plot');
+    expect(updated.latitude).toBe(18.52);
+    expect(updated.longitude).toBe(73.86);
+    const buyerView = await getProperty(created.id);
+    expect(buyerView.title).toBe('Updated plot');
+    expect(buyerView.latitude).toBe(18.52);
   });
   it('Buyer starts a property-linked conversation, messages Seller, and Seller reply persists', async () => {
     const property = await createProperty(draft, 'seller-1');

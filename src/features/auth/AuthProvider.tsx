@@ -3,6 +3,7 @@ import React, {
   useContext,
   useEffect,
   useState,
+  useRef,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
@@ -35,18 +36,20 @@ export function AuthProvider({
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const profileRequestId = useRef(0);
 
   useEffect(() => {
     let mounted = true;
 
     async function fetchProfile(userId: string) {
+      const requestId = ++profileRequestId.current;
       const { data, error } = await supabase
         .from('profiles')
         .select('id, full_name, role')
         .eq('id', userId)
         .single();
 
-      if (!mounted) return;
+      if (!mounted || requestId !== profileRequestId.current) return;
 
       if (error) {
         console.error('Profile fetch error:', error.message);
@@ -58,6 +61,7 @@ export function AuthProvider({
     }
 
     async function initialize() {
+      const requestIdAtStart = profileRequestId.current;
       const { data, error } = await supabase.auth.getSession();
 
       if (!mounted) return;
@@ -68,10 +72,10 @@ export function AuthProvider({
         return;
       }
 
-      setSession(data.session);
-
-      if (data.session?.user) {
-        await fetchProfile(data.session.user.id);
+      if (requestIdAtStart === profileRequestId.current) {
+        setSession(data.session);
+        if (data.session?.user) await fetchProfile(data.session.user.id);
+        else setProfile(null);
       }
 
       if (mounted) setLoading(false);
@@ -85,6 +89,7 @@ export function AuthProvider({
       if (!mounted) return;
 
       setSession(newSession);
+      profileRequestId.current += 1;
 
       if (!newSession) {
         setProfile(null);

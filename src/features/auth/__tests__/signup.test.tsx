@@ -30,6 +30,13 @@ describe('SignupScreen', () => {
     jest.clearAllMocks();
   });
 
+  it('renders Buyer, Seller and Broker role options with Buyer selected by default', async () => {
+    const screen = await render(<SignupScreen />);
+    expect(screen.getByRole('button', { name: 'Buyer' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Seller' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Broker' })).toBeTruthy();
+  });
+
   it('renders signup form', async () => {
     const screen = await render(<SignupScreen />);
 
@@ -99,7 +106,8 @@ describe('SignupScreen', () => {
       expect(mockSignUp).toHaveBeenCalledWith(
         'test@example.com',
         'password123',
-        'Test User'
+        'Test User',
+        'buyer'
       );
     });
 

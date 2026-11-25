@@ -6,14 +6,16 @@ import {
   Button,
   Alert,
   StyleSheet,
+  Pressable,
 } from 'react-native';
 import { Link, router } from 'expo-router';
-import { signUp } from '../../src/features/auth/authService';
+import { signUp, type AppRole } from '../../src/features/auth/authService';
 
 export default function SignupScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<AppRole>('buyer');
   const [loading, setLoading] = useState(false);
 
   async function handleSignup() {
@@ -23,7 +25,8 @@ export default function SignupScreen() {
       const result = await signUp(
         email.trim(),
         password,
-        name.trim()
+        name.trim(),
+        role
       );
 
       if (!result.session) {
@@ -77,6 +80,24 @@ export default function SignupScreen() {
         style={styles.input}
       />
 
+      <Text style={styles.roleLabel}>Account type</Text>
+      <View style={styles.roleOptions}>
+        {(['buyer', 'seller', 'broker'] as const).map((option) => (
+          <Pressable
+            key={option}
+            accessibilityRole="button"
+            accessibilityState={{ selected: role === option }}
+            onPress={() => setRole(option)}
+            style={[styles.roleOption, role === option && styles.roleOptionSelected]}
+          >
+            <Text style={role === option ? styles.roleOptionSelectedText : styles.roleOptionText}>
+              {option.charAt(0).toUpperCase() + option.slice(1)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+
       <Button
         title={loading ? 'Creating account...' : 'Sign up'}
         disabled={
@@ -119,6 +140,12 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 14,
   },
+  roleLabel: { fontSize: 14, fontWeight: '700', marginBottom: 8, color: '#33453a' },
+  roleOptions: { flexDirection: 'row', gap: 8, marginBottom: 18 },
+  roleOption: { borderWidth: 1, borderColor: '#cccccc', borderRadius: 18, paddingVertical: 8, paddingHorizontal: 14 },
+  roleOptionSelected: { backgroundColor: '#205744', borderColor: '#205744' },
+  roleOptionText: { color: '#35443b', textTransform: 'capitalize' },
+  roleOptionSelectedText: { color: '#ffffff', fontWeight: '700', textTransform: 'capitalize' },
   link: {
     marginTop: 24,
     textAlign: 'center',

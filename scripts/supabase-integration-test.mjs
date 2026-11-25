@@ -79,6 +79,7 @@ async function run() {
       options: {
         data: {
           full_name: userA.name,
+          role: 'buyer',
         },
       },
     });
@@ -102,6 +103,7 @@ async function run() {
       options: {
         data: {
           full_name: userB.name,
+          role: 'seller',
         },
       },
     });
@@ -170,9 +172,9 @@ async function run() {
     `Expected buyer role, received: ${profileA.role}`
   );
 
-  assert.equal(profileB.role, 'buyer');
+  assert.equal(profileB.role, 'seller', 'User B should be created with the selected Seller role');
 
-  logPass('Both new accounts have the default buyer role');
+  logPass('Signup role metadata is persisted for Buyer and Seller accounts');
 
   // --------------------------------------------------
   // 6. Verify session persistence

@@ -1,6 +1,6 @@
 jest.mock('../../../lib/supabase', () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), functions: { invoke: jest.fn() }, channel: jest.fn(), removeChannel: jest.fn() } }));
 import { supabase } from '../../../lib/supabase';
-import { startCall, transitionCall, getCall, requestCallToken, subscribeToIncomingCalls } from '../services/callService';
+import { startCall, transitionCall, getCall, requestCallToken, subscribeToIncomingCalls, subscribeToCallUpdates } from '../services/callService';
 import { ringingCall } from '../../../test/fixtures/calls';
 
 describe('calling service integration boundaries and recovery cases', () => {
@@ -30,6 +30,22 @@ describe('calling service integration boundaries and recovery cases', () => {
     (supabase.from as jest.Mock).mockReturnValue({ select });
     await expect(getCall(ringingCall.id)).resolves.toEqual(ringingCall);
     await expect(getCall('missing')).rejects.toThrow('missing call');
+  });
+  it('subscribes to a specific call status and cleans up', () => {
+    const channel = { on: jest.fn(), subscribe: jest.fn() };
+    channel.on.mockReturnValue(channel);
+    channel.subscribe.mockReturnValue(channel);
+    (supabase.channel as jest.Mock).mockReturnValue(channel);
+    const callback = jest.fn();
+    const cleanup = subscribeToCallUpdates(ringingCall.id, callback);
+    expect(supabase.channel).toHaveBeenCalledWith(`calls:updates:${ringingCall.id}`);
+    expect(channel.on).toHaveBeenCalledWith('postgres_changes', expect.objectContaining({ table: 'calls', event: 'UPDATE', filter: `id=eq.${ringingCall.id}` }), expect.any(Function));
+    const handler = channel.on.mock.calls[0][2];
+    const updated = { ...ringingCall, status: 'accepted' };
+    handler({ new: updated });
+    expect(callback).toHaveBeenCalledWith(updated);
+    cleanup();
+    expect(supabase.removeChannel).toHaveBeenCalledWith(channel);
   });
   it('propagates token endpoint errors and rejects missing credentials', async () => {
     (supabase.functions.invoke as jest.Mock).mockResolvedValueOnce({ data: null, error: new Error('expired session') }).mockResolvedValueOnce({ data: { serverUrl: 'wss://rtc.test', token: 'token' }, error: null }).mockResolvedValueOnce({ data: { serverUrl: '', token: '' }, error: null });
