@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../../src/features/auth/AuthProvider';
 import { ensureCallPermissions } from '../../../src/features/calling/callPermissions';
 import MeetingRoom from '../../../src/features/meetings/components/MeetingRoom';
-import { closeMeetingRoom, getMeeting, requestMeetingToken, subscribeToMeeting } from '../../../src/features/meetings/services/meetingService';
+import { closeMeetingRoom, getMeeting, requestMeetingToken, ringMeeting, setActiveMeeting, subscribeToMeeting } from '../../../src/features/meetings/services/meetingService';
+import { useRingtone } from '../../../src/features/calling/useRingtone';
 import type { MeetingRoom as MeetingRecord } from '../../../src/features/meetings/types';
 import { errorMessage } from '../../../src/lib/errors';
 
@@ -15,12 +16,28 @@ function leave() {
 
 /** Lobby (who's invited, Join) → group room. Ends automatically for guests when the host closes it. */
 export default function MeetingScreen() {
-  const { meetingId } = useLocalSearchParams<{ meetingId: string }>();
+  const { meetingId, incoming } = useLocalSearchParams<{ meetingId: string; incoming?: string }>();
   const { user } = useAuth();
   const [meeting, setMeeting] = useState<MeetingRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [credentials, setCredentials] = useState<{ serverUrl: string; token: string } | null>(null);
+  // Opened by MeetingRingListener: show the incoming-meeting screen and ring until answered.
+  const [ringing, setRinging] = useState(incoming === '1');
+
+  // Tell the ring listener which meeting is on screen, so a re-ring doesn't open a second copy.
+  useEffect(() => {
+    if (!meetingId) return;
+    setActiveMeeting(meetingId);
+    return () => setActiveMeeting(null);
+  }, [meetingId]);
+
+  // Stop ringing after 45 s without an answer (the lobby with "Join meeting" stays open).
+  useEffect(() => {
+    if (!ringing) return;
+    const timer = setTimeout(() => setRinging(false), 45_000);
+    return () => clearTimeout(timer);
+  }, [ringing]);
 
   useEffect(() => {
     if (!meetingId) return;
@@ -35,6 +52,8 @@ export default function MeetingScreen() {
 
   const isHost = !!meeting && meeting.host_id === user?.id;
   const closed = meeting?.status === 'closed';
+  const showIncoming = ringing && !credentials && !closed && !!meeting && !isHost;
+  useRingtone(showIncoming ? 'incoming' : null);
 
   // The host ended the meeting: the room unmounts (render checks `closed`); tell guests why.
   const inRoom = !!credentials;
@@ -44,10 +63,13 @@ export default function MeetingScreen() {
 
   async function join() {
     if (!meeting || joining) return;
+    setRinging(false);
     setJoining(true);
     try {
       if (!(await ensureCallPermissions('video'))) return;
       setCredentials(await requestMeetingToken(meeting.id));
+      // The host starting the meeting rings every invited guest's phone.
+      if (meeting.host_id === user?.id) void ringMeeting(meeting.id).catch(() => {});
     } catch (e) {
       Alert.alert('Could not join meeting', errorMessage(e, 'Please try again.'));
     } finally {
@@ -73,6 +95,13 @@ export default function MeetingScreen() {
     Alert.alert('Meeting problem', message);
     setCredentials(null);
   }, []);
+
+  const ringAgain = useCallback(() => {
+    if (!meeting) return;
+    ringMeeting(meeting.id)
+      .then((count) => Alert.alert('Ringing', count ? `Ringing ${count} invited ${count === 1 ? 'person' : 'people'}.` : 'No guests to ring yet — invite someone first.'))
+      .catch((e) => Alert.alert('Could not ring', errorMessage(e, 'Please try again.')));
+  }, [meeting]);
 
   const invite = useCallback(() => {
     if (!meeting) return;
@@ -101,12 +130,38 @@ export default function MeetingScreen() {
         onLeave={() => setCredentials(null)}
         onEndForAll={endForAll}
         onInvite={isHost ? invite : undefined}
+        onRing={isHost ? ringAgain : undefined}
         onError={onError}
       />
     );
   }
 
   const members = meeting.meeting_room_members ?? [];
+  const hostName = members.find((m) => m.member_role === 'host')?.profile?.full_name ?? 'The owner';
+
+  if (showIncoming) {
+    return (
+      <View style={[styles.screen, styles.incoming]}>
+        <View style={styles.header}>
+          <View style={styles.avatar}><Text style={styles.avatarText}>📹</Text></View>
+          <Text style={styles.title} numberOfLines={2}>{hostName}</Text>
+          <Text style={styles.note}>Incoming meeting · {title}</Text>
+          <Text style={styles.secure}>🔒 Private meeting room · phone numbers stay private</Text>
+        </View>
+        <View style={styles.ringActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Decline" onPress={() => { setRinging(false); leave(); }} style={styles.ringButton}>
+            <View style={[styles.ringCircle, { backgroundColor: '#e0403a' }]}><Text style={styles.ringGlyph}>✕</Text></View>
+            <Text style={styles.ringLabel}>Decline</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Join" onPress={join} disabled={joining} style={styles.ringButton}>
+            <View style={[styles.ringCircle, { backgroundColor: '#25a35a' }]}>{joining ? <ActivityIndicator color="#fff" /> : <Text style={styles.ringGlyph}>📹</Text>}</View>
+            <Text style={styles.ringLabel}>Join</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <Pressable onPress={leave} style={styles.backRow} accessibilityRole="button" accessibilityLabel="Back"><Text style={styles.link}>‹ Back</Text></Pressable>
@@ -131,7 +186,8 @@ export default function MeetingScreen() {
           </Pressable>
           {isHost && (
             <View style={styles.hostRow}>
-              <Pressable onPress={invite} style={styles.hostButton}><Text style={styles.hostText}>＋ Invite people</Text></Pressable>
+              <Pressable onPress={invite} style={styles.hostButton}><Text style={styles.hostText}>＋ Invite</Text></Pressable>
+              <Pressable onPress={ringAgain} style={styles.hostButton}><Text style={styles.hostText}>🔔 Ring</Text></Pressable>
               <Pressable onPress={endForAll} style={[styles.hostButton, styles.endAll]}><Text style={styles.hostText}>End meeting</Text></Pressable>
             </View>
           )}
@@ -143,6 +199,12 @@ export default function MeetingScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0b1f17', paddingTop: 48, paddingBottom: 40 },
+  incoming: { justifyContent: 'space-between', paddingTop: 96, paddingBottom: 64 },
+  ringActions: { flexDirection: 'row', justifyContent: 'space-evenly' },
+  ringButton: { alignItems: 'center', width: 96 },
+  ringCircle: { width: 70, height: 70, borderRadius: 35, alignItems: 'center', justifyContent: 'center' },
+  ringGlyph: { color: '#fff', fontSize: 28 },
+  ringLabel: { color: '#e8f1ec', marginTop: 8, fontWeight: '600' },
   center: { flex: 1, backgroundColor: '#0b1f17', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   backRow: { paddingHorizontal: 20, paddingBottom: 10 },
   header: { alignItems: 'center', paddingHorizontal: 24 },

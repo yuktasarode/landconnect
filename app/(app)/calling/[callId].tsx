@@ -14,6 +14,7 @@ import { describeEndedCall, END_SCREEN_MS, initialsFor, RING_TIMEOUT_MS } from '
 import { isTerminalCall, type CallAction, type CallRecord } from '../../../src/features/calling/types/call';
 import { errorMessage } from '../../../src/lib/errors';
 import { ensureCallPermissions } from '../../../src/features/calling/callPermissions';
+import { useRingtone } from '../../../src/features/calling/useRingtone';
 
 type Credentials = { serverUrl: string; token: string };
 
@@ -53,6 +54,9 @@ export default function CallingScreen() {
 
   const isCaller = !!call && user?.id === call.caller_id;
   const peerId = call ? (isCaller ? call.receiver_id : call.caller_id) : '';
+
+  // Receiver hears the ringtone (and vibrates); caller hears ringback — until the call leaves 'ringing'.
+  useRingtone(call?.status === 'ringing' ? (isCaller ? 'outgoing' : 'incoming') : null);
 
   useEffect(() => {
     if (!peerId) return;

@@ -79,7 +79,14 @@
         {
           "locationWhenInUsePermission": "LandConnect uses your location to tag a listing or show nearby land."
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "LandConnect uses the microphone for in-app audio and video calls."
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

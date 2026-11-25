@@ -25,6 +25,8 @@ export type MeetingRoomProps = {
   onLeave: () => void;
   onEndForAll: () => void;
   onInvite?: () => void;
+  /** Host only: ring every invited guest's phone again. */
+  onRing?: () => void;
   onError: (message: string) => void;
 };
 
@@ -64,7 +66,7 @@ export default function MeetingRoom(props: MeetingRoomProps) {
   );
 }
 
-function RoomView({ title, isHost, onLeave, onEndForAll, onInvite, ready }: MeetingRoomProps & { ready: boolean }) {
+function RoomView({ title, isHost, onLeave, onEndForAll, onInvite, onRing, ready }: MeetingRoomProps & { ready: boolean }) {
   const connectionState = useConnectionState();
   const participants = useParticipants();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, cameraTrack } = useLocalParticipant();
@@ -128,6 +130,7 @@ function RoomView({ title, isHost, onLeave, onEndForAll, onInvite, ready }: Meet
       {isHost && (
         <View style={styles.hostRow}>
           {onInvite && <Pressable accessibilityRole="button" onPress={onInvite} style={styles.hostButton}><Text style={styles.hostText}>＋ Invite</Text></Pressable>}
+          {onRing && <Pressable accessibilityRole="button" onPress={onRing} style={styles.hostButton}><Text style={styles.hostText}>🔔 Ring again</Text></Pressable>}
           <Pressable accessibilityRole="button" onPress={onEndForAll} style={[styles.hostButton, styles.endAll]}><Text style={styles.hostText}>End for everyone</Text></Pressable>
         </View>
       )}

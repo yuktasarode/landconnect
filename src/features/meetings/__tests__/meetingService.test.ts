@@ -48,3 +48,18 @@ describe('requestMeetingToken', () => {
     await expect(requestMeetingToken('m1')).rejects.toThrow('Meeting credentials are unavailable');
   });
 });
+
+import { isFreshRing } from '../services/meetingService';
+
+describe('isFreshRing', () => {
+  const now = Date.parse('2026-11-25T12:00:00Z');
+  const ring = (at: string | null, role: 'host' | 'guest' = 'guest') => ({ meeting_id: 'm', user_id: 'u', member_role: role, last_rung_at: at });
+  it('rings guests for a ring in the last minute', () => {
+    expect(isFreshRing(ring('2026-11-25T11:59:30Z'), now)).toBe(true);
+  });
+  it('ignores old rings, the host row and missing timestamps', () => {
+    expect(isFreshRing(ring('2026-11-25T11:50:00Z'), now)).toBe(false);
+    expect(isFreshRing(ring('2026-11-25T11:59:59Z', 'host'), now)).toBe(false);
+    expect(isFreshRing(ring(null), now)).toBe(false);
+  });
+});

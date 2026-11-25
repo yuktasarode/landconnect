@@ -1,5 +1,5 @@
 import { supabase } from '../../../lib/supabase';
-import type { InviteCandidate, MeetingRoom } from '../types';
+import type { InviteCandidate, MeetingRing, MeetingRoom } from '../types';
 
 const MEETING_SELECT = 'id, property_id, host_id, title, room_name, status, created_at, closed_at, property:properties(id,title), meeting_room_members(user_id, member_role, profile:profiles(id,full_name))';
 
@@ -82,3 +82,33 @@ export function subscribeToMeeting(meetingId: string, callback: (meeting: Meetin
     .subscribe();
   return () => { void supabase.removeChannel(channel); };
 }
+
+/** Host only: ring every guest again (also done automatically when the host joins). */
+export async function ringMeeting(meetingId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('ring_meeting', { target_meeting: meetingId });
+  if (error) throw error;
+  return (data as number) ?? 0;
+}
+
+/** Fires when the signed-in user is invited to a meeting or the host rings them. */
+export function subscribeToMeetingRings(userId: string, callback: (ring: MeetingRing) => void) {
+  const handler = (payload: { new: unknown }) => callback(payload.new as MeetingRing);
+  const filter = `user_id=eq.${userId}`;
+  const channel = supabase.channel(`meetings:rings:${userId}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'meeting_room_members', filter }, handler)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'meeting_room_members', filter }, handler)
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
+}
+
+/** A ring is worth showing only if it is for a guest and recent (not a stale row replayed later). */
+export function isFreshRing(ring: MeetingRing, now: number = Date.now(), windowMs = 60_000): boolean {
+  if (ring.member_role !== 'guest' || !ring.last_rung_at) return false;
+  const at = Date.parse(ring.last_rung_at);
+  return Number.isFinite(at) && now - at < windowMs && at - now < windowMs;
+}
+
+// The meeting screen the user currently has open, so a ring for it doesn't open a second copy.
+let activeMeetingId: string | null = null;
+export function setActiveMeeting(meetingId: string | null) { activeMeetingId = meetingId; }
+export function getActiveMeeting() { return activeMeetingId; }

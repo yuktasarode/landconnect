@@ -22,9 +22,11 @@ export type PropertyListing = {
   longitude: number | null;
   property_type: PropertyType;
   status: PropertyStatus;
+  /** Role of the account that listed it, set by the database (never by the app). */
+  listed_by?: 'seller' | 'broker' | null;
   created_at: string;
   updated_at: string;
   property_images?: PropertyImage[];
 };
 
-export type PropertyDraft = Omit<PropertyListing, 'id' | 'owner_id' | 'status' | 'created_at' | 'updated_at' | 'property_images'>;
+export type PropertyDraft = Omit<PropertyListing, 'id' | 'owner_id' | 'status' | 'created_at' | 'updated_at' | 'property_images' | 'listed_by'>;

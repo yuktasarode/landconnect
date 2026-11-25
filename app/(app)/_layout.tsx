@@ -2,6 +2,7 @@ import { Stack, Redirect } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '../../src/features/auth/AuthProvider';
 import IncomingCallListener from '../../src/features/calling/components/IncomingCallListener';
+import MeetingRingListener from '../../src/features/meetings/components/MeetingRingListener';
 
 export default function AppLayout() {
   const { session, loading } = useAuth();
@@ -21,6 +22,7 @@ export default function AppLayout() {
   return (
     <>
       <IncomingCallListener />
+      <MeetingRingListener />
       <Stack
         screenOptions={{
           headerShown: false,

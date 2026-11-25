@@ -100,3 +100,37 @@ do $$ declare m public.meeting_rooms; fresh public.meeting_rooms; begin
   raise notice 'PASS: the host ends the meeting, and the next meeting gets a fresh room';
 end $$;
 reset role;
+
+-- ── Ringing ─────────────────────────────────────────────────────────────────
+set role authenticated; set request.jwt.claim.sub = 'd1000000-0000-4000-8000-000000000001'; -- buyer (guest)
+select sim.expect_error($$select public.ring_meeting((select id from public.meeting_rooms where status = 'open'))$$, 'Only the host', 'a guest cannot ring the other guests');
+reset role;
+set role authenticated; set request.jwt.claim.sub = 'd1000000-0000-4000-8000-000000000002'; -- seller (host)
+do $$ declare m uuid; before timestamptz; n int; after timestamptz; begin
+  select id into m from public.meeting_rooms where status = 'open';
+  select last_rung_at into before from public.meeting_room_members where meeting_id = m and member_role = 'guest';
+  assert before is not null, 'FAIL: a new invite should ring immediately (last_rung_at set on insert)';
+  perform pg_sleep(0.01);
+  n := public.ring_meeting(m);
+  select last_rung_at into after from public.meeting_room_members where meeting_id = m and member_role = 'guest';
+  assert n = 1 and after > before, 'FAIL: ring_meeting should re-ring the 1 guest';
+  raise notice 'PASS: new invitees ring immediately and the host can ring guests again';
+end $$;
+reset role;
+
+-- ── "Listed by" badge ───────────────────────────────────────────────────────
+reset role;
+do $$ begin
+  assert (select listed_by from public.properties where id = 'd2000000-0000-4000-8000-000000000001') = 'seller', 'FAIL: seller listing should be marked listed_by seller';
+  raise notice 'PASS: a seller''s listing is marked "Listed by Owner" automatically';
+end $$;
+set role authenticated; set request.jwt.claim.sub = 'd1000000-0000-4000-8000-000000000003'; -- broker
+do $$ declare got text; begin
+  insert into public.properties (owner_id, title, description, price, area, location, property_type)
+    values (auth.uid(), 'Broker Plot', 'd', 100, 1, 'x', 'land');
+  select listed_by into got from public.properties where title = 'Broker Plot';
+  assert got = 'broker', 'FAIL: broker listing should be marked listed_by broker, got ' || coalesce(got, 'null');
+  raise notice 'PASS: a broker''s new listing is marked "Listed by Broker" automatically';
+end $$;
+select sim.expect_error($$insert into public.properties (owner_id, title, description, price, area, location, property_type, listed_by) values (auth.uid(), 'Fake', 'd', 1, 1, 'x', 'land', 'seller')$$, 'permission denied', 'the app cannot set or fake the "listed by" badge');
+reset role;
