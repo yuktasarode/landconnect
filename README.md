@@ -1,73 +1,199 @@
-# LandConnect
 
-React Native / Expo Router prototype for a land marketplace with Supabase authentication, property listings, property-linked messaging, realtime updates, and a call lifecycle.
+## Architecture and Technical Documentation
 
-## Current prototype capabilities
+### Technology Stack
 
-- Email/password authentication with session persistence.
-- Buyer, Seller, and Broker account role selection at signup. Role is selected only during signup and cannot be changed through the profile update UI; database migration `202611250001_signup_role_metadata.sql` applies the signup metadata role with a safe Buyer fallback.
-- Supabase-backed land listings, property details, listing creation/editing, image uploads, search, and ownership-based access rules.
-- Persistent conversations and messages, property-linked conversations, message history, and Supabase Realtime message subscriptions.
-- Call initiation, incoming-call notification, call lifecycle state transitions, and call-token endpoint.
+| Layer | Technology | Purpose |
+|---|---|---|
+| Mobile application | React Native, Expo, TypeScript | Cross-platform mobile application |
+| Navigation | Expo Router | File-based navigation and screen routing |
+| Backend and database | Supabase, PostgreSQL | Persistent data storage and backend services |
+| Authentication | Supabase Auth | Email/password authentication and session management |
+| Authorization | PostgreSQL Row Level Security (RLS) | Role-based and ownership-based data access |
+| Realtime communication | Supabase Realtime | Live message and call-state updates |
+| File storage | Supabase Storage | Property image uploads |
+| Calling infrastructure | LiveKit token endpoint | Call authorization and token issuance preparation |
+| Testing | Jest, TypeScript | Unit, integration and type checks |
 
-## Known incomplete features
+### System Architecture
 
-- **Live audio/video is not implemented.** LiveKit token generation and call lifecycle are present, but the native media SDK/room connection, local and remote media rendering, and real call controls are not.
-- **Interactive in-app maps are not implemented.** Coordinates can be entered for a property and opened through the existing external Maps link, but there is no native map view or map-based coordinate selection.
-- **Real two-device E2E verification is still required.** Jest workflow tests use mocked or in-memory service boundaries and are not a substitute for live Supabase and device tests.
+LandConnect follows a feature-oriented React Native architecture with Supabase providing backend services.
 
-## Setup
+The mobile application communicates with Supabase for authentication, database operations, file storage and realtime subscriptions.
 
-1. Install Node.js 22 (or the compatible Node version used by your Expo SDK tooling).
-2. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
-3. Install dependencies: `npm ci`.
-4. Apply all SQL migrations from `supabase/migrations` to your Supabase project in order. For signup roles, include migration `202611250001_signup_role_metadata.sql`; for serialized call creation, include `202611250002_call_start_lock.sql`.
-5. Start Expo: `npm start`.
+**High-level architecture:**
 
+```text
+              LandConnect Mobile App
+             (React Native + Expo)
+                       |
+          +------------+------------+
+          |            |            |
+        Auth       Marketplace   Messaging
+          |            |            |
+          +------------+------------+
+                       |
+                 Supabase Client
+                       |
+          +------------+------------+
+          |            |            |
+      Supabase      PostgreSQL   Supabase
+        Auth          + RLS      Storage
+                       |
+                 Supabase Realtime
 
-## Quality checks
+                 Calling Services
+                       |
+              Call Lifecycle Service
+                       |
+              LiveKit Token Endpoint
+                       |
+                 LiveKit Server
+```
+
+The calling architecture currently supports call lifecycle management and token issuance. Native LiveKit media integration, room connections and actual audio/video streaming remain incomplete.
+
+### Application Modules
+
+- **Authentication (`src/features/auth`):** Handles registration, login, session persistence, authentication state and user role management.
+- **Marketplace (`src/features/marketplace`):** Handles property listings, property details, search, listing creation, editing and image uploads.
+- **Messaging (`src/features/messaging`):** Handles conversations, property-linked messaging, message persistence and realtime message subscriptions.
+- **Calling (`src/features/calling`):** Handles call initiation, incoming-call notifications, call lifecycle transitions and call-related services.
+- **Property Location (`src/features/propertyLocation`):** Handles geographical coordinate validation and external Maps URL generation.
+
+### Database and Backend Design
+
+Supabase PostgreSQL is used as the primary relational database.
+
+The backend supports the following functional areas:
+
+- User authentication and role metadata.
+- Buyer, Seller and Broker role management.
+- Property listing records and ownership.
+- Property image storage.
+- Conversations associated with users and properties.
+- Persistent messages and conversation history.
+- Call records and call lifecycle state.
+
+Database migrations are maintained in `supabase/migrations`.
+
+Row Level Security (RLS) policies enforce access restrictions at the database level rather than relying exclusively on frontend checks.
+
+Storage policies control access to property images.
+
+Realtime subscriptions allow clients to receive message updates without repeatedly fetching the conversation history.
+
+### Authentication and Authorization
+
+Supabase Auth provides email/password authentication and session persistence.
+
+User roles include:
+
+- **Buyer:** Can discover properties, view listing details and communicate with sellers or brokers.
+- **Seller:** Can create and manage their own property listings and communicate with interested users.
+- **Broker:** Can participate in marketplace interactions and manage listings according to the implemented ownership and authorization rules.
+
+Roles are selected during signup and stored through authentication metadata and the corresponding database migration.
+
+Database RLS policies provide an additional layer of authorization for protected operations.
+
+### Messaging Implementation
+
+Messaging uses persistent conversation and message records in Supabase PostgreSQL.
+
+The implementation supports:
+
+- Creating and retrieving conversations.
+- Property-linked conversations.
+- Sending and retrieving messages.
+- Maintaining conversation history.
+- Realtime message subscriptions.
+
+This allows buyers, sellers and brokers to communicate within the application without requiring personal phone-number sharing.
+
+### Audio and Video Calling
+
+The calling module implements the initial call lifecycle:
+
+- Initiating calls.
+- Tracking call state.
+- Receiving incoming-call notifications.
+- Accepting or rejecting calls through lifecycle transitions.
+- Ending calls.
+- Requesting call authorization tokens through the LiveKit token endpoint.
+
+**Current limitation:** The native LiveKit SDK integration, room connection, microphone and camera streaming, local and remote media rendering, and verified two-device audio/video communication have not yet been implemented.
+
+Call lifecycle functionality must not be considered equivalent to a working audio/video calling system.
+
+### Maps and Geolocation
+
+Property records support geographical coordinates.
+
+The current implementation validates and stores location coordinates and provides an external Maps link for viewing a property location.
+
+Native interactive maps and map-based coordinate selection are not yet implemented.
+
+### Testing Strategy
+
+The project uses Jest for automated tests and TypeScript for static type checking.
+
+Available quality checks:
 
 ```bash
-npm test -- --runInBand
+npm test
 npm run typecheck
 ```
 
-Live Supabase integration checks (creates test users; use a dedicated test Supabase project):
-
-```bash
-npm run test:supabase
-```
-
-## Android permissions and development build
-
-Camera and microphone Android permissions are declared in app configuration in preparation for native calling integration. Permission declarations alone do not connect media. LiveKit SDK integration and an Android development/release build remain required for real calls.
+Automated tests cover selected application workflows using mocked or in-memory service boundaries.
 
 
-## Architecture overview
 
-- `app/`: Expo Router screens and route groups.
-- `src/features/auth`: authentication services and auth state provider.
-- `src/features/marketplace`: property types, service and components.
-- `src/features/messaging`: conversation/message services, UI and Realtime.
-- `src/features/calling`: call lifecycle service, listener, and call screen.
-- `src/features/propertyLocation`: coordinate validation and Maps URL fallback.
-- `supabase/migrations`: database schema, RLS, RPCs, Realtime publication and storage policies.
-- `supabase/functions/livekit-token`: token issuance endpoint.
+### Development Challenges and Technical Decisions
+
+**1. Role-based access control**
+
+User roles need to remain consistent between signup, application state and database authorization. A database migration applies the signup role metadata with a safe Buyer fallback.
+
+**2. Property-linked messaging**
+
+Conversations are associated with properties to maintain context between buyers, sellers and brokers. Persistent records ensure conversation history remains available across sessions.
+
+**3. Realtime updates**
+
+Supabase Realtime subscriptions are used to receive new messages and call-related updates without requiring continuous manual refreshes.
+
+**4. Secure data access**
+
+RLS policies are used to enforce database-level access restrictions, reducing reliance on frontend-only authorization.
+
+**5. Calling infrastructure**
+
+The initial calling implementation separates call lifecycle management from token generation. LiveKit media integration remains a separate implementation requirement and is documented as an outstanding limitation.
+
+---
+
+## AI-Assisted Development
+
+AI-assisted development tools were used as supporting tools throughout the LandConnect development process. They assisted with architecture planning, implementation, debugging, test planning and technical documentation.
+
+The developer remains responsible for reviewing, understanding and validating the submitted implementation.
+
+### AI Tools Used
+
+| Tool | Usage |
+|---|---|
+| ChatGPT | Architecture discussions, debugging assistance, implementation guidance, code review and documentation |
+| Claude | Development assistance, code analysis, implementation planning and debugging, where used |
+| GitHub Copilot / Cursor | Code completion, implementation assistance and refactoring, where used |
 
 
-## Demo outline
+### Areas Where AI Assisted
 
-1. Register a Seller account and create a listing.
-2. Register a Buyer account on a separate session/device.
-3. Find the listing in Discover and open details.
-4. Start a property-linked conversation and exchange messages.
-5. Demonstrate incoming-call lifecycle. Do not claim audio/video works until LiveKit media integration has been completed and verified on two devices.
+- **Architecture planning:** Discussing application structure, feature separation, backend integration and database design.
+- **Implementation support:** Assistance with React Native, TypeScript, Supabase integration and application workflows.
+- **Debugging:** Investigating build errors, dependency issues, runtime errors and test failures.
+- **Database development:** Reviewing SQL migrations, RLS policies and database relationships.
+- **Testing:** Identifying missing test cases, planning integration tests and reviewing test coverage.
+- **Documentation:** Preparing setup instructions, architecture descriptions, implementation notes and verification checklists.
 
-
-## Manual acceptance checks
-
-Use the checklist in `docs/MANUAL_VERIFICATION.md` for one-device, two-user, calling, and release checks.
-
-## AI-assisted development
-
-AI tools were used for debugging, implementation support, test planning, code review, and documentation. The developer should review and understand every change and be prepared to explain architecture, authorization, database design, and limitations during evaluation.
