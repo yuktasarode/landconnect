@@ -12,6 +12,7 @@ import {
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import { signUp, type AppRole } from '../../src/features/auth/authService';
 import { getRoleOption, parseRole, ROLE_OPTIONS } from '../../src/features/auth/roleOptions';
+import Screen from '../../src/components/screen';
 
 export default function SignupScreen() {
   const params = useLocalSearchParams<{ role?: string }>();
@@ -55,6 +56,7 @@ export default function SignupScreen() {
   }
 
   return (
+    <Screen backgroundColor="#ffffff">
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Create account</Text>
       <Text style={styles.subtitle}>{roleOption.heading}</Text>
@@ -143,6 +145,7 @@ export default function SignupScreen() {
         ‹ Choose a different account type
       </Link>
     </ScrollView>
+    </Screen>
   );
 }
 

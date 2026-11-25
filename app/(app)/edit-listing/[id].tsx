@@ -10,6 +10,7 @@ import { canManageListing } from '../../../src/features/auth/permissions';
 import AccessNotice from '../../../src/components/access-notice';
 import { getProperty, updateProperty, uploadPropertyImage } from '../../../src/features/marketplace/services/propertyService';
 import type { PropertyDraft, PropertyType } from '../../../src/features/marketplace/types';
+import Screen from '../../../src/components/screen';
 
 const propertyTypes: PropertyType[] = ['land', 'residential', 'commercial', 'agricultural', 'other'];
 type ExistingImage = { id: string; storage_path: string; public_url: string };
@@ -83,7 +84,8 @@ export default function EditListingScreen() {
   const change = <K extends keyof PropertyDraft>(key: K, value: PropertyDraft[K]) => setDraft((previous) => previous ? { ...previous, [key]: value } : previous);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <Screen>
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Edit listing</Text>
       <Text style={styles.label}>Title</Text><TextInput placeholderTextColor="#8a949c" value={draft.title} onChangeText={(value) => change('title', value)} style={styles.input}/>
       <Text style={styles.label}>Description</Text><TextInput placeholderTextColor="#8a949c" value={draft.description} onChangeText={(value) => change('description', value)} multiline style={[styles.input, styles.multiline]}/>
@@ -96,6 +98,7 @@ export default function EditListingScreen() {
       <Text style={styles.label}>Type</Text><View style={styles.wrap}>{propertyTypes.map((type) => <Pressable key={type} onPress={() => change('property_type', type)} style={[styles.pill, draft.property_type === type && styles.selected]}><Text style={draft.property_type === type ? styles.selectedText : styles.pillText}>{type}</Text></Pressable>)}</View>
       <Pressable onPress={save} disabled={saving} style={[styles.save, saving && styles.disabled]}><Text style={styles.saveText}>{saving ? 'Saving…' : 'Save changes'}</Text></Pressable>
     </ScrollView>
+    </Screen>
   );
 }
 const styles = StyleSheet.create({

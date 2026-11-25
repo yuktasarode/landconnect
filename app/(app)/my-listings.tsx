@@ -19,6 +19,7 @@ import {
   setPropertyStatus,
 } from '../../src/features/marketplace/services/propertyService';
 import type { PropertyListing } from '../../src/features/marketplace/types';
+import Screen from '../../src/components/screen';
 
 
 export default function MyListingsScreen() {
@@ -73,6 +74,7 @@ export default function MyListingsScreen() {
   }
 
   return (
+    <Screen>
     <View style={styles.screen}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()}><Text style={styles.link}>‹ Discover</Text></Pressable>
@@ -109,6 +111,7 @@ export default function MyListingsScreen() {
         />
       )}
     </View>
+    </Screen>
   );
 }
 const styles = StyleSheet.create({

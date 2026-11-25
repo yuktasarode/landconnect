@@ -1,12 +1,10 @@
 import { Stack, Redirect } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/features/auth/AuthProvider';
 import IncomingCallListener from '../../src/features/calling/components/IncomingCallListener';
 
 export default function AppLayout() {
   const { session, loading } = useAuth();
-  const insets = useSafeAreaInsets();
 
   if (loading) {
     return (
@@ -26,8 +24,8 @@ export default function AppLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          // Keep every screen clear of the status bar / notch and home indicator.
-          contentStyle: { backgroundColor: '#f6f8f7', paddingTop: insets.top, paddingBottom: insets.bottom },
+          // Safe-area + keyboard handling is done per screen by src/components/screen.tsx.
+          contentStyle: { backgroundColor: '#f6f8f7' },
         }}
       >
         {/* The call screen is full-bleed and handles its own spacing. */}

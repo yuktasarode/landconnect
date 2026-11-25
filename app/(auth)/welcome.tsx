@@ -1,9 +1,11 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { ROLE_OPTIONS } from '../../src/features/auth/roleOptions';
+import Screen from '../../src/components/screen';
 
 export default function WelcomeScreen() {
   return (
+    <Screen backgroundColor="#ffffff">
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.brand}>
         <Text style={styles.logo}>LandConnect</Text>
@@ -33,6 +35,7 @@ export default function WelcomeScreen() {
       <Text style={styles.muted}>Already have an account?</Text>
       <Link href="/(auth)/login" style={styles.signIn}>Sign in</Link>
     </ScrollView>
+    </Screen>
   );
 }
 

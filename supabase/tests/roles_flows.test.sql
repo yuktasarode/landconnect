@@ -1,5 +1,5 @@
--- Role & access tests for buyer / seller / broker against the real migrations.
--- Run with: npm run test:db   (see scripts/test-db.sh)
+-- Scenario tests: end-to-end duties per role (signup → list → contact → chat → call → sell).
+-- The full permission grid lives in roles_matrix.test.sql. Run with: npm run test:db
 -- Each check prints "PASS: ..." or raises "FAIL: ...".
 
 \set buyer   '''11111111-1111-1111-1111-111111111111'''
@@ -43,7 +43,7 @@ end $$;
 -- ── Anonymous visitor ───────────────────────────────────────────────────────
 set role anon; reset request.jwt.claim.sub;
 do $$ begin
-  assert (select count(*) from public.properties) = 2, 'FAIL: anon should see only the 2 active listings';
+  assert (select count(*) from public.properties where id::text like 'aaaaaaaa%') = 2, 'FAIL: anon should see only the 2 active listings';
   raise notice 'PASS: anon can browse active listings only';
 end $$;
 do $$ begin
@@ -62,7 +62,7 @@ reset role;
 -- ── Buyer ───────────────────────────────────────────────────────────────────
 set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 do $$ begin
-  assert (select count(*) from public.properties) = 2, 'FAIL: buyer should see 2 active listings';
+  assert (select count(*) from public.properties where id::text like 'aaaaaaaa%') = 2, 'FAIL: buyer should see 2 active listings';
   assert not exists (select 1 from public.properties where status <> 'active'), 'FAIL: buyer saw a paused listing';
   raise notice 'PASS: buyer sees active seller + broker listings, not paused ones';
 end $$;

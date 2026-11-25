@@ -50,7 +50,9 @@ import PropertyDetailScreen from '../../../../app/(app)/property/[id]';
 import AuthLayout from '../../../../app/(auth)/_layout';
 
 type Role = 'buyer' | 'seller' | 'broker';
-const ids: Record<Role, string> = { buyer: 'buyer-test-001', seller: 'seller-test-001', broker: 'broker-test-001' };
+const ids = { buyer: 'buyer-test-001', seller: 'seller-test-001', broker: 'broker-test-001' } as const;
+/** Someone else's listing: the seller's for buyer/broker, the broker's for the seller. */
+const otherOwner = (role: Role) => (role === 'seller' ? ids.broker : ids.seller);
 
 function signInAs(role: Role) {
   mockAuth = {
@@ -63,113 +65,142 @@ function signInAs(role: Role) {
   };
 }
 
+function listing(ownerId: string, status = 'active') {
+  mockParams = { id: baseProperty.id };
+  mockGetProperty.mockResolvedValue({ ...baseProperty, owner_id: ownerId, status, property_images: [] });
+}
+
+// ── Screen matrix ───────────────────────────────────────────────────────────
+// For each screen: how to open it for a role, then what that role must see / must not see.
+type Text = string | RegExp;
+type Screen = { open: (role: Role) => React.ReactElement; afterRender?: (s: any) => Promise<void>; waitFor?: Text };
+
+const SCREENS: Record<string, Screen> = {
+  'Discover + menu': {
+    open: () => <DiscoverScreen />,
+    afterRender: async (s) => { await fireEvent.press(s.getByLabelText('Open menu')); },
+  },
+  Profile: { open: () => <ProfileScreen /> },
+  'Create listing': { open: () => <CreateListingScreen /> },
+  'My listings': { open: () => <MyListingsScreen /> },
+  "Someone else's active listing": { open: (r) => { listing(otherOwner(r)); return <PropertyDetailScreen />; }, waitFor: /About this property/ },
+  "Someone else's sold listing": { open: (r) => { listing(otherOwner(r), 'sold'); return <PropertyDetailScreen />; }, waitFor: /About this property/ },
+  'Own listing': { open: (r) => { listing(ids[r]); return <PropertyDetailScreen />; }, waitFor: /About this property/ },
+  "Edit someone else's listing": { open: (r) => { listing(otherOwner(r)); return <EditListingScreen />; }, waitFor: /You can only edit/ },
+  'Edit own listing': { open: (r) => { listing(ids[r]); return <EditListingScreen />; }, waitFor: /Save changes|You can only edit/ },
+};
+
+type Expectation = { shows: Text[]; hides: Text[] };
+const seller: Record<string, Expectation> = {
+  'Discover + menu':               { shows: ['Messages', 'Profile', 'Log out', 'My listings', /Sell property/], hides: [] },
+  Profile:                         { shows: ['My listings', 'Messages', 'Log out'], hides: [] },
+  'Create listing':                { shows: ['Publish listing', 'Listing title *'], hides: [/not enabled/] },
+  'My listings':                   { shows: ['＋ Create'], hides: [/Listings are for sellers/] },
+  "Someone else's active listing": { shows: ['Contact owner'], hides: ['Edit listing'] },
+  "Someone else's sold listing":   { shows: [/no longer available/], hides: ['Contact owner', 'Edit listing'] },
+  'Own listing':                   { shows: ['Edit listing'], hides: ['Contact owner'] },
+  "Edit someone else's listing":   { shows: ['You can only edit your own listings'], hides: ['Save changes'] },
+  'Edit own listing':              { shows: ['Save changes'], hides: [/You can only edit/] },
+};
+
+const UI_MATRIX: Record<Role, Record<string, Expectation>> = {
+  buyer: {
+    'Discover + menu':               { shows: ['Messages', 'Profile', 'Log out', 'Hello, Test · Buyer'], hides: ['My listings', /Sell property/] },
+    Profile:                         { shows: ['Buyer', 'Messages', 'Log out'], hides: ['My listings'] },
+    'Create listing':                { shows: ['Selling is not enabled for buyer accounts.'], hides: ['Publish listing'] },
+    'My listings':                   { shows: ['Listings are for sellers and brokers'], hides: ['＋ Create'] },
+    "Someone else's active listing": { shows: ['Contact owner'], hides: ['Edit listing'] },
+    "Someone else's sold listing":   { shows: [/no longer available/], hides: ['Contact owner', 'Edit listing'] },
+    // A buyer can never own a listing (the database refuses), but if one existed the UI still treats them as owner.
+    'Own listing':                   { shows: ['Edit listing'], hides: ['Contact owner'] },
+    "Edit someone else's listing":   { shows: ['You can only edit your own listings'], hides: ['Save changes'] },
+    'Edit own listing':              { shows: ['Save changes'], hides: [] },
+  },
+  seller: {
+    ...seller,
+    'Discover + menu': { ...seller['Discover + menu'], shows: [...seller['Discover + menu'].shows, 'Hello, Test · Seller'] },
+    Profile: { ...seller.Profile, shows: [...seller.Profile.shows, 'Seller'] },
+  },
+  broker: {
+    ...seller,
+    'Discover + menu': { ...seller['Discover + menu'], shows: [...seller['Discover + menu'].shows, 'Hello, Test · Broker'] },
+    Profile: { ...seller.Profile, shows: [...seller.Profile.shows, 'Broker'] },
+  },
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = {};
   mockListProperties.mockResolvedValue([]);
   mockListMyProperties.mockResolvedValue([]);
+  mockStartConversation.mockResolvedValue('conv-1');
+  mockUpdateProperty.mockResolvedValue({});
 });
 
-describe.each<Role>(['buyer', 'seller', 'broker'])('%s home & profile', (role) => {
+const cases = (Object.keys(UI_MATRIX) as Role[]).flatMap((role) =>
+  Object.entries(UI_MATRIX[role]).map(([screen, expected]) => [role, screen, expected] as const));
+
+describe('UI matrix: role × screen → what is shown / hidden', () => {
+  it.each(cases)('%s · %s', async (role, screenName, expected) => {
+    signInAs(role);
+    const screen = SCREENS[screenName];
+    const s = await render(screen.open(role));
+    if (screen.waitFor) await waitFor(() => expect(s.getByText(screen.waitFor!)).toBeTruthy());
+    if (screen.afterRender) await screen.afterRender(s);
+    for (const text of expected.shows) expect(s.queryByText(text)).not.toBeNull();
+    for (const text of expected.hides) expect(s.queryByText(text)).toBeNull();
+  });
+});
+
+// ── Data-access matrix ──────────────────────────────────────────────────────
+// What each role's screens actually ask the backend for.
+describe.each<Role>(['buyer', 'seller', 'broker'])('data access matrix: %s', (role) => {
   const sells = role !== 'buyer';
 
-  it(`${sells ? 'shows' : 'hides'} selling actions on Discover and labels the role`, async () => {
+  it(`My listings ${sells ? 'loads only their own listings' : 'fetches nothing'}`, async () => {
     signInAs(role);
-    const screen = await render(<DiscoverScreen />);
-    expect(screen.getByText(new RegExp(`Hello, Test · ${role}`, 'i'))).toBeTruthy();
-    expect(!!screen.queryByText(/Sell property/)).toBe(sells);
-    await fireEvent.press(screen.getByLabelText('Open menu'));
-    expect(screen.getByText('Messages')).toBeTruthy();
-    expect(screen.getByText('Profile')).toBeTruthy();
-    expect(!!screen.queryByText('My listings')).toBe(sells);
+    await render(<MyListingsScreen />);
+    if (sells) await waitFor(() => expect(mockListMyProperties).toHaveBeenCalledWith(ids[role]));
+    else expect(mockListMyProperties).not.toHaveBeenCalled();
   });
 
-  it(`${sells ? 'shows' : 'hides'} My listings on the profile`, async () => {
+  it('Contact owner opens a chat with that listing\'s owner', async () => {
     signInAs(role);
-    const screen = await render(<ProfileScreen />);
-    expect(screen.getByText(role[0].toUpperCase() + role.slice(1))).toBeTruthy();
-    expect(!!screen.queryByText('My listings')).toBe(sells);
-    expect(screen.getByText('Messages')).toBeTruthy();
-  });
-
-  it(`${sells ? 'can' : 'cannot'} open the create-listing form`, async () => {
-    signInAs(role);
-    const screen = await render(<CreateListingScreen />);
-    expect(!!screen.queryByText('Publish listing')).toBe(sells);
-    expect(!!screen.queryByText('Selling is not enabled for buyer accounts.')).toBe(!sells);
-  });
-});
-
-describe('edge case 1: deep links past the UI', () => {
-  it('buyer opening My listings directly is blocked and nothing is fetched', async () => {
-    signInAs('buyer');
-    const screen = await render(<MyListingsScreen />);
-    expect(screen.getByText('Listings are for sellers and brokers')).toBeTruthy();
-    expect(mockListMyProperties).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByText('Back to Discover'));
-    expect(mockReplace).toHaveBeenCalledWith('/(app)/home');
-  });
-
-  it('seller and broker load only their own listings', async () => {
-    for (const role of ['seller', 'broker'] as const) {
-      signInAs(role);
-      await render(<MyListingsScreen />);
-      await waitFor(() => expect(mockListMyProperties).toHaveBeenLastCalledWith(ids[role]));
-    }
-  });
-
-  it("broker opening a seller's edit link cannot see or save the form", async () => {
-    signInAs('broker');
-    mockParams = { id: baseProperty.id };
-    mockGetProperty.mockResolvedValue({ ...baseProperty, owner_id: ids.seller, property_images: [] });
-    const screen = await render(<EditListingScreen />);
-    await waitFor(() => expect(screen.getByText('You can only edit your own listings')).toBeTruthy());
-    expect(screen.queryByText('Save changes')).toBeNull();
-    expect(mockUpdateProperty).not.toHaveBeenCalled();
-  });
-
-  it('owner can open and save their own listing', async () => {
-    signInAs('seller');
-    mockParams = { id: baseProperty.id };
-    mockGetProperty.mockResolvedValue({ ...baseProperty, owner_id: ids.seller, property_images: [] });
-    mockUpdateProperty.mockResolvedValue({});
-    const screen = await render(<EditListingScreen />);
-    await waitFor(() => expect(screen.getByText('Save changes')).toBeTruthy());
-    await fireEvent.press(screen.getByText('Save changes'));
-    await waitFor(() => expect(mockUpdateProperty).toHaveBeenCalledWith(baseProperty.id, expect.objectContaining({ title: baseProperty.title })));
-  });
-});
-
-describe('property detail duties', () => {
-  it.each<Role>(['buyer', 'broker'])('%s can contact the owner of an active listing', async (role) => {
-    signInAs(role);
-    mockParams = { id: baseProperty.id };
-    mockGetProperty.mockResolvedValue({ ...baseProperty, owner_id: ids.seller, property_images: [] });
-    mockStartConversation.mockResolvedValue('conv-1');
-    const screen = await render(<PropertyDetailScreen />);
-    await waitFor(() => expect(screen.getByText('Contact owner')).toBeTruthy());
-    expect(screen.queryByText('Edit listing')).toBeNull();
-    await fireEvent.press(screen.getByText('Contact owner'));
-    await waitFor(() => expect(mockStartConversation).toHaveBeenCalledWith(ids.seller, baseProperty.id));
+    listing(otherOwner(role));
+    const s = await render(<PropertyDetailScreen />);
+    await waitFor(() => expect(s.getByText('Contact owner')).toBeTruthy());
+    await fireEvent.press(s.getByText('Contact owner'));
+    await waitFor(() => expect(mockStartConversation).toHaveBeenCalledWith(otherOwner(role), baseProperty.id));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/messages/[conversationId]', params: { conversationId: 'conv-1' } });
   });
 
-  it('owner sees Edit listing instead of Contact owner', async () => {
-    signInAs('seller');
-    mockParams = { id: baseProperty.id };
-    mockGetProperty.mockResolvedValue({ ...baseProperty, owner_id: ids.seller, property_images: [] });
-    const screen = await render(<PropertyDetailScreen />);
-    await waitFor(() => expect(screen.getByText('Edit listing')).toBeTruthy());
-    expect(screen.queryByText('Contact owner')).toBeNull();
+  it('can never save edits to someone else\'s listing', async () => {
+    signInAs(role);
+    listing(otherOwner(role));
+    const s = await render(<EditListingScreen />);
+    await waitFor(() => expect(s.getByText('You can only edit your own listings')).toBeTruthy());
+    expect(mockUpdateProperty).not.toHaveBeenCalled();
   });
 
-  it('nobody is offered Contact owner on a sold listing', async () => {
+  if (sells) {
+    it('saves edits to their own listing', async () => {
+      signInAs(role);
+      listing(ids[role]);
+      const s = await render(<EditListingScreen />);
+      await waitFor(() => expect(s.getByText('Save changes')).toBeTruthy());
+      await fireEvent.press(s.getByText('Save changes'));
+      await waitFor(() => expect(mockUpdateProperty).toHaveBeenCalledWith(baseProperty.id, expect.objectContaining({ title: baseProperty.title })));
+    });
+  }
+});
+
+// ── Edge cases ──────────────────────────────────────────────────────────────
+describe('edge case 1: deep links past the UI', () => {
+  it('buyer opening My listings directly is sent back to Discover', async () => {
     signInAs('buyer');
-    mockParams = { id: baseProperty.id };
-    mockGetProperty.mockResolvedValue({ ...baseProperty, owner_id: ids.seller, status: 'sold', property_images: [] });
-    const screen = await render(<PropertyDetailScreen />);
-    await waitFor(() => expect(screen.getByText(/no longer available/)).toBeTruthy());
-    expect(screen.queryByText('Contact owner')).toBeNull();
+    const s = await render(<MyListingsScreen />);
+    await fireEvent.press(s.getByText('Back to Discover'));
+    expect(mockReplace).toHaveBeenCalledWith('/(app)/home');
   });
 });
 
@@ -177,35 +208,33 @@ describe('edge case 2: role could not be loaded after login', () => {
   it('create listing shows the error with a retry instead of spinning forever', async () => {
     signInAs('seller');
     mockAuth = { ...mockAuth, profile: null, profileError: 'permission denied for table profiles' };
-    const screen = await render(<CreateListingScreen />);
-    expect(screen.getByText("We couldn't load your account")).toBeTruthy();
-    expect(screen.getByText('permission denied for table profiles')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Try again'));
+    const s = await render(<CreateListingScreen />);
+    expect(s.getByText("We couldn't load your account")).toBeTruthy();
+    expect(s.getByText('permission denied for table profiles')).toBeTruthy();
+    await fireEvent.press(s.getByText('Try again'));
     expect(mockAuth.refreshProfile).toHaveBeenCalled();
   });
 
   it('Discover hides selling and My listings until the role is known', async () => {
     signInAs('seller');
     mockAuth = { ...mockAuth, profile: null };
-    const screen = await render(<DiscoverScreen />);
-    expect(screen.queryByText(/Sell property/)).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Open menu'));
-    expect(screen.queryByText('My listings')).toBeNull();
+    const s = await render(<DiscoverScreen />);
+    expect(s.queryByText(/Sell property/)).toBeNull();
+    await fireEvent.press(s.getByLabelText('Open menu'));
+    expect(s.queryByText('My listings')).toBeNull();
   });
 });
 
 describe('login / signup screens', () => {
-  it('redirect a signed-in user of any role to the app', async () => {
-    for (const role of ['buyer', 'seller', 'broker'] as const) {
-      signInAs(role);
-      const screen = await render(<AuthLayout />);
-      expect(screen.getByText('REDIRECT /(app)/home')).toBeTruthy();
-    }
+  it.each<Role>(['buyer', 'seller', 'broker'])('redirect a signed-in %s to the app', async (role) => {
+    signInAs(role);
+    const s = await render(<AuthLayout />);
+    expect(s.getByText('REDIRECT /(app)/home')).toBeTruthy();
   });
 
   it('stay available when signed out', async () => {
     mockAuth = { session: null, loading: false };
-    const screen = await render(<AuthLayout />);
-    expect(screen.getByText('AUTH STACK')).toBeTruthy();
+    const s = await render(<AuthLayout />);
+    expect(s.getByText('AUTH STACK')).toBeTruthy();
   });
 });

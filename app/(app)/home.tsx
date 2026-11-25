@@ -9,6 +9,7 @@ import { signOut } from '../../src/features/auth/authService';
 import PropertyCard from '../../src/features/marketplace/components/PropertyCard';
 import { listProperties } from '../../src/features/marketplace/services/propertyService';
 import type { PropertyListing } from '../../src/features/marketplace/types';
+import Screen from '../../src/components/screen';
 
 
 export default function DiscoverScreen() {
@@ -37,6 +38,7 @@ export default function DiscoverScreen() {
     catch (e) { Alert.alert('Logout failed', e instanceof Error ? e.message : 'Unable to log out'); }
   }
   return (
+    <Screen>
     <View style={styles.screen}>
       <View style={styles.header}>
         <View style={styles.headerText}><Text style={styles.brand}>LandConnect</Text><Text style={styles.greeting} numberOfLines={1}>Hello, {profile?.full_name?.split(' ')[0] ?? 'there'}{profile ? ` · ${roleLabel(profile.role)}` : ''}</Text></View>
@@ -67,6 +69,7 @@ export default function DiscoverScreen() {
         <Pressable onPress={() => router.push('/(app)/create-listing')} style={styles.addButton} accessibilityRole="button"><Text style={styles.addButtonText}>＋ Sell property</Text></Pressable>
       )}
     </View>
+    </Screen>
   );
 }
 function errorMessage(e: unknown, fallback: string) {

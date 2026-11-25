@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Link, router } from 'expo-router';
 import { signIn } from '../../src/features/auth/authService';
+import Screen from '../../src/components/screen';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -32,6 +33,7 @@ export default function LoginScreen() {
   }
 
   return (
+    <Screen backgroundColor="#ffffff">
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Welcome back</Text>
       <Text style={styles.subtitle}>Login to LandConnect</Text>
@@ -80,6 +82,7 @@ export default function LoginScreen() {
         Register as a broker
       </Link>
     </ScrollView>
+    </Screen>
   );
 }
 
