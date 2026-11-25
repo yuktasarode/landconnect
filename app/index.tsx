@@ -4,5 +4,5 @@ import { useAuth } from '../src/features/auth/AuthProvider';
 export default function Index() {
   const { session, loading } = useAuth();
   if (loading) return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator size="large" /></View>;
-  return <Redirect href={session ? '/(app)/home' : '/(auth)/login'} />;
+  return <Redirect href={session ? '/(app)/home' : '/(auth)/welcome'} />;
 }

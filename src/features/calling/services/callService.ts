@@ -52,3 +52,38 @@ export function subscribeToIncomingCalls(userId: string, callback: (call: CallRe
     .subscribe();
   return () => { void supabase.removeChannel(channel); };
 }
+
+/** Display name of the other call participant (readable via the chat-participant profile policy). */
+export async function getParticipantName(userId: string): Promise<string> {
+  if (!userId) return '';
+  const { data, error } = await supabase.from('profiles').select('full_name').eq('id', userId).maybeSingle();
+  if (error || !data) return '';
+  return (data.full_name as string | null) ?? '';
+}
+
+/**
+ * Called when the app (re)starts. A freshly started app cannot be in a call, so any
+ * accepted call or outgoing ringing call for this user is stale (e.g. the app was killed)
+ * and is closed so it does not block new calls. Incoming calls that are still ringing
+ * and recent are returned so the UI can show them.
+ */
+export async function reconcileActiveCalls(userId: string, now: number = Date.now(), ringWindowMs = 40_000): Promise<CallRecord[]> {
+  if (!userId) return [];
+  const { data, error } = await supabase
+    .from('calls')
+    .select('*')
+    .or(`caller_id.eq.${userId},receiver_id.eq.${userId}`)
+    .in('status', ['ringing', 'accepted']);
+  if (error || !data) return [];
+  const incoming: CallRecord[] = [];
+  for (const call of data as CallRecord[]) {
+    try {
+      if (call.status === 'accepted') await transitionCall(call.id, 'end');
+      else if (call.caller_id === userId) await transitionCall(call.id, 'cancel');
+      else if (now - new Date(call.created_at).getTime() < ringWindowMs) incoming.push(call);
+    } catch {
+      // Another device/state change won the race; nothing to clean up.
+    }
+  }
+  return incoming;
+}

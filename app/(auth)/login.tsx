@@ -59,8 +59,16 @@ export default function LoginScreen() {
         onPress={handleLogin}
       />
 
-      <Link href="/(auth)/signup" style={styles.link}>
-        Create an account
+      <View style={styles.divider} />
+      <Text style={styles.newHere}>New to LandConnect?</Text>
+      <Link href={{ pathname: '/(auth)/signup', params: { role: 'buyer' } }} style={styles.link}>
+        Create a buyer account
+      </Link>
+      <Link href={{ pathname: '/(auth)/signup', params: { role: 'seller' } }} style={styles.sellLink}>
+        Sell on LandConnect
+      </Link>
+      <Link href={{ pathname: '/(auth)/signup', params: { role: 'broker' } }} style={styles.sellLink}>
+        Register as a broker
       </Link>
     </View>
   );
@@ -91,7 +99,12 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   link: {
-    marginTop: 24,
+    marginTop: 12,
     textAlign: 'center',
+    fontWeight: '700',
+    color: '#205744',
   },
+  divider: { height: 1, backgroundColor: '#e5ebe7', marginTop: 28 },
+  newHere: { marginTop: 18, textAlign: 'center', color: '#66737b' },
+  sellLink: { marginTop: 12, textAlign: 'center', color: '#205744' },
 });

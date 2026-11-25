@@ -1,57 +1,210 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { getCall, requestCallToken, subscribeToCallUpdates, transitionCall } from '../../../src/features/calling/services/callService';
+import {
+  getCall,
+  getParticipantName,
+  requestCallToken,
+  subscribeToCallUpdates,
+  transitionCall,
+} from '../../../src/features/calling/services/callService';
 import { useAuth } from '../../../src/features/auth/AuthProvider';
-import type { CallRecord } from '../../../src/features/calling/types/call';
+import CallRoom from '../../../src/features/calling/components/CallRoom';
+import { describeEndedCall, END_SCREEN_MS, initialsFor, RING_TIMEOUT_MS } from '../../../src/features/calling/callUi';
+import { isTerminalCall, type CallAction, type CallRecord } from '../../../src/features/calling/types/call';
+
+type Credentials = { serverUrl: string; token: string };
+
+function leaveScreen() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/(app)/home');
+}
 
 export default function CallingScreen() {
   const { callId } = useLocalSearchParams<{ callId: string }>();
   const { user } = useAuth();
   const [call, setCall] = useState<CallRecord | null>(null);
   const [loading, setLoading] = useState(true);
-  const [joining, setJoining] = useState(false);
-  const [credentialsReady, setCredentialsReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
+  const [peerName, setPeerName] = useState('');
+  const [timedOut, setTimedOut] = useState(false);
+  const callRef = useRef<CallRecord | null>(null);
   const tokenRequestedFor = useRef<string | null>(null);
+
+  const applyCall = useCallback((next: CallRecord) => {
+    callRef.current = next;
+    setCall(next);
+  }, []);
+
+  // Load the call and follow its status in realtime (accept / reject / hang-up from the other side).
   useEffect(() => {
     if (!callId) return;
     let alive = true;
-    getCall(callId).then((loaded) => { if (alive) setCall(loaded); }).catch(e => Alert.alert('Call unavailable', e instanceof Error ? e.message : 'Unable to load call')).finally(() => { if (alive) setLoading(false); });
-    const unsubscribe = subscribeToCallUpdates(callId, (updated) => { if (alive) setCall(updated); });
+    getCall(callId)
+      .then((loaded) => { if (alive) applyCall(loaded); })
+      .catch(() => { /* rendered as "Call not found" */ })
+      .finally(() => { if (alive) setLoading(false); });
+    const unsubscribe = subscribeToCallUpdates(callId, (updated) => { if (alive) applyCall(updated); });
     return () => { alive = false; unsubscribe(); };
-  }, [callId]);
+  }, [callId, applyCall]);
+
+  const isCaller = !!call && user?.id === call.caller_id;
+  const peerId = call ? (isCaller ? call.receiver_id : call.caller_id) : '';
+
+  useEffect(() => {
+    if (!peerId) return;
+    let alive = true;
+    getParticipantName(peerId).then((name) => { if (alive) setPeerName(name); }).catch(() => {});
+    return () => { alive = false; };
+  }, [peerId]);
+
+  // Once accepted, fetch a short-lived LiveKit token from the edge function (once per call).
   useEffect(() => {
     if (!call || call.status !== 'accepted' || tokenRequestedFor.current === call.id) return;
     tokenRequestedFor.current = call.id;
-    requestCallToken(call.id).then(() => setCredentialsReady(true)).catch((error) => {
-      tokenRequestedFor.current = null;
-      Alert.alert('Call credentials unavailable', error instanceof Error ? error.message : 'Unable to prepare call');
-    });
-  }, [call]);
-  async function accept() {
-    if (!call || joining) return;
-    setJoining(true);
+    requestCallToken(call.id)
+      .then((creds) => setCredentials(creds))
+      .catch((error) => {
+        tokenRequestedFor.current = null;
+        Alert.alert('Call could not connect', error instanceof Error ? error.message : 'Unable to prepare the call.');
+        void transitionCall(call.id, 'end').then(applyCall).catch(() => {});
+      });
+  }, [call, applyCall]);
+
+  // Caller side: give up after RING_TIMEOUT_MS without an answer.
+  useEffect(() => {
+    if (!call || call.status !== 'ringing' || !isCaller) return;
+    const timer = setTimeout(() => {
+      setTimedOut(true);
+      void transitionCall(call.id, 'cancel').then(applyCall).catch(() => {});
+    }, RING_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [call, isCaller, applyCall]);
+
+  // Show the end-of-call summary briefly, then leave.
+  const terminal = !!call && isTerminalCall(call.status);
+  useEffect(() => {
+    if (!terminal) return;
+    const timer = setTimeout(leaveScreen, END_SCREEN_MS);
+    return () => clearTimeout(timer);
+  }, [terminal]);
+
+  // Leaving the screen any other way (back gesture, navigation) must not leave the call active.
+  useEffect(() => () => {
+    const current = callRef.current;
+    if (!current || isTerminalCall(current.status)) return;
+    const action: CallAction = current.status === 'accepted' ? 'end' : current.caller_id === user?.id ? 'cancel' : 'reject';
+    void transitionCall(current.id, action).catch(() => {});
+  }, [user?.id]);
+
+  const act = useCallback(async (action: CallAction) => {
+    const current = callRef.current;
+    if (!current) return;
+    setBusy(true);
     try {
-      const accepted = await transitionCall(call.id, 'accept');
-      setCall(accepted); // The accepted-state effect requests credentials once.
-    } catch (e) { Alert.alert('Unable to join', e instanceof Error ? e.message : 'Call failed'); }
-    finally { setJoining(false); }
+      applyCall(await transitionCall(current.id, action));
+    } catch (e) {
+      // The other side may have changed the state first; refresh instead of erroring.
+      const latest = await getCall(current.id).catch(() => null);
+      if (latest) applyCall(latest);
+      else Alert.alert('Call update failed', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, [applyCall]);
+
+  const hangUp = useCallback(() => { void act('end'); }, [act]);
+  const onMediaError = useCallback((message: string) => {
+    Alert.alert('Call problem', message);
+    void act('end');
+  }, [act]);
+
+  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#fff" /></View>;
+  if (!call) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Call not found</Text>
+        <Pressable onPress={leaveScreen}><Text style={styles.link}>Go back</Text></Pressable>
+      </View>
+    );
   }
-  async function finish(action: 'cancel' | 'reject' | 'end') {
-    if (!call) return;
-    try { await transitionCall(call.id, action); router.back(); }
-    catch (e) { Alert.alert('Unable to end call', e instanceof Error ? e.message : 'Please try again'); }
+
+  const kind = call.call_type === 'video' ? 'video' : 'audio';
+  const displayName = peerName || 'LandConnect user';
+
+  if (call.status === 'accepted' && credentials) {
+    return (
+      <CallRoom
+        serverUrl={credentials.serverUrl}
+        token={credentials.token}
+        callType={call.call_type}
+        peerName={displayName}
+        onHangUp={hangUp}
+        onPeerLeft={hangUp}
+        onError={onMediaError}
+      />
+    );
   }
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" /></View>;
-  if (!call) return <View style={styles.center}><Text>Call not found.</Text><Pressable onPress={() => router.back()}><Text style={styles.link}>Back</Text></Pressable></View>;
-  const isReceiver = user?.id === call.receiver_id;
-  return <View style={styles.screen}><Text style={styles.title}>{call.call_type === 'video' ? 'Video call' : 'Audio call'}</Text><Text style={styles.status}>{call.status}</Text><Text style={styles.note}>Call status is synchronized with Supabase. {credentialsReady ? 'Room credentials are ready, but live audio/video media is not connected in this build.' : 'Live audio/video media is not connected in this build.'}</Text>
-    {isReceiver && call.status === 'ringing' && <Pressable style={styles.primary} onPress={accept} disabled={joining}><Text style={styles.primaryText}>{joining ? 'Joining…' : 'Accept'}</Text></Pressable>}
-    {user?.id === call.caller_id && call.status === 'ringing' && <Pressable style={styles.secondary} onPress={() => finish('cancel')}><Text style={styles.secondaryText}>Cancel call</Text></Pressable>}
-    {call.status === 'accepted' && <Pressable style={styles.primary} onPress={() => finish('end')}><Text style={styles.primaryText}>Hang up</Text></Pressable>}
-    {call.status === 'ringing' && !isReceiver && <Text style={styles.note}>Waiting for the other participant to answer.</Text>}
-    {call.status === 'accepted' && <Text style={styles.note}>{credentialsReady ? 'Call authorization is ready. Media integration is still required.' : 'Preparing call authorization…'}</Text>}
-    <Pressable onPress={() => router.back()}><Text style={styles.link}>Return</Text></Pressable>
-  </View>;
+
+  let subtitle: string;
+  if (terminal) subtitle = describeEndedCall(call, user?.id, timedOut);
+  else if (call.status === 'accepted') subtitle = 'Connecting…';
+  else if (isCaller) subtitle = `Calling… (${kind} call)`;
+  else subtitle = `Incoming ${kind} call`;
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <View style={styles.avatar}><Text style={styles.avatarText}>{initialsFor(peerName)}</Text></View>
+        <Text style={styles.title} numberOfLines={1}>{displayName}</Text>
+        <Text style={styles.status}>{subtitle}</Text>
+        <Text style={styles.secure}>🔒 In-app call · phone numbers stay private</Text>
+      </View>
+
+      {!terminal && (
+        <View style={styles.actions}>
+          {call.status === 'ringing' && !isCaller && (
+            <>
+              <RoundButton label="Decline" color="#e0403a" glyph="✕" onPress={() => void act('reject')} disabled={busy} />
+              <RoundButton label="Accept" color="#25a35a" glyph={kind === 'video' ? '🎥' : '📞'} onPress={() => void act('accept')} disabled={busy} />
+            </>
+          )}
+          {call.status === 'ringing' && isCaller && (
+            <RoundButton label="Cancel" color="#e0403a" glyph="✕" onPress={() => void act('cancel')} disabled={busy} />
+          )}
+          {call.status === 'accepted' && (
+            <RoundButton label="End" color="#e0403a" glyph="✕" onPress={hangUp} disabled={busy} />
+          )}
+        </View>
+      )}
+    </View>
+  );
 }
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#10251d', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 18 }, center: { flex: 1, alignItems: 'center', justifyContent: 'center' }, title: { color: '#fff', fontSize: 26, fontWeight: '800' }, status: { color: '#d6e6dc', fontSize: 17, textTransform: 'capitalize' }, note: { color: '#d2ded8', textAlign: 'center', lineHeight: 22 }, primary: { backgroundColor: '#4b9d78', borderRadius: 12, padding: 16, minWidth: 180, alignItems: 'center' }, primaryText: { color: '#fff', fontWeight: '800' }, secondary: { backgroundColor: '#fff', borderRadius: 12, padding: 16, minWidth: 180, alignItems: 'center' }, secondaryText: { color: '#1c3529', fontWeight: '800' }, link: { color: '#b9d9c8', marginTop: 8 } });
+
+function RoundButton({ label, color, glyph, onPress, disabled }: { label: string; color: string; glyph: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={[styles.round, disabled && styles.disabled]}>
+      <View style={[styles.roundCircle, { backgroundColor: color }]}><Text style={styles.roundGlyph}>{glyph}</Text></View>
+      <Text style={styles.roundLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#0b1f17', justifyContent: 'space-between', paddingTop: 96, paddingBottom: 64 },
+  center: { flex: 1, backgroundColor: '#0b1f17', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  header: { alignItems: 'center', paddingHorizontal: 24 },
+  avatar: { width: 128, height: 128, borderRadius: 64, backgroundColor: '#2f6b52', alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
+  avatarText: { color: '#fff', fontSize: 44, fontWeight: '800' },
+  title: { color: '#fff', fontSize: 26, fontWeight: '800' },
+  status: { color: '#d6e6dc', fontSize: 17, marginTop: 8 },
+  secure: { color: '#a9c4b6', fontSize: 12, marginTop: 10 },
+  actions: { flexDirection: 'row', justifyContent: 'space-evenly' },
+  round: { alignItems: 'center', width: 96 },
+  disabled: { opacity: 0.5 },
+  roundCircle: { width: 70, height: 70, borderRadius: 35, alignItems: 'center', justifyContent: 'center' },
+  roundGlyph: { color: '#fff', fontSize: 28 },
+  roundLabel: { color: '#e8f1ec', marginTop: 8, fontWeight: '600' },
+  link: { color: '#b9d9c8', fontWeight: '700' },
+});

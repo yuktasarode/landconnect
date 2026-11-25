@@ -8,15 +8,18 @@ import {
   StyleSheet,
   Pressable,
 } from 'react-native';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { signUp, type AppRole } from '../../src/features/auth/authService';
+import { getRoleOption, parseRole, ROLE_OPTIONS } from '../../src/features/auth/roleOptions';
 
 export default function SignupScreen() {
+  const params = useLocalSearchParams<{ role?: string }>();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<AppRole>('buyer');
+  const [role, setRole] = useState<AppRole>(() => parseRole(params.role));
   const [loading, setLoading] = useState(false);
+  const roleOption = getRoleOption(role);
 
   async function handleSignup() {
     try {
@@ -53,7 +56,31 @@ export default function SignupScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Create account</Text>
-      <Text style={styles.subtitle}>Join LandConnect</Text>
+      <Text style={styles.subtitle}>{roleOption.heading}</Text>
+
+      <Text style={styles.roleLabel}>I want to join as</Text>
+      <View style={styles.roleOptions}>
+        {ROLE_OPTIONS.map((option) => (
+          <Pressable
+            key={option.role}
+            accessibilityRole="button"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: role === option.role }}
+            onPress={() => setRole(option.role)}
+            style={[styles.roleOption, role === option.role && styles.roleOptionSelected]}
+          >
+            <Text style={role === option.role ? styles.roleOptionSelectedText : styles.roleOptionText}>
+              {option.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={styles.perks}>
+        {roleOption.perks.map((perk) => (
+          <Text key={perk} style={styles.perk}>✓ {perk}</Text>
+        ))}
+      </View>
 
       <TextInput
         placeholder="Full name"
@@ -80,26 +107,9 @@ export default function SignupScreen() {
         style={styles.input}
       />
 
-      <Text style={styles.roleLabel}>Account type</Text>
-      <View style={styles.roleOptions}>
-        {(['buyer', 'seller', 'broker'] as const).map((option) => (
-          <Pressable
-            key={option}
-            accessibilityRole="button"
-            accessibilityState={{ selected: role === option }}
-            onPress={() => setRole(option)}
-            style={[styles.roleOption, role === option && styles.roleOptionSelected]}
-          >
-            <Text style={role === option ? styles.roleOptionSelectedText : styles.roleOptionText}>
-              {option.charAt(0).toUpperCase() + option.slice(1)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-
       <Button
         title={loading ? 'Creating account...' : 'Sign up'}
+        accessibilityLabel="Sign up"
         disabled={
           loading ||
           !name.trim() ||
@@ -111,6 +121,9 @@ export default function SignupScreen() {
 
       <Link href="/(auth)/login" style={styles.link}>
         Already have an account? Login
+      </Link>
+      <Link href="/(auth)/welcome" style={styles.backLink}>
+        ‹ Choose a different account type
       </Link>
     </View>
   );
@@ -141,8 +154,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   roleLabel: { fontSize: 14, fontWeight: '700', marginBottom: 8, color: '#33453a' },
-  roleOptions: { flexDirection: 'row', gap: 8, marginBottom: 18 },
-  roleOption: { borderWidth: 1, borderColor: '#cccccc', borderRadius: 18, paddingVertical: 8, paddingHorizontal: 14 },
+  roleOptions: { flexDirection: 'row', borderWidth: 1, borderColor: '#205744', borderRadius: 10, overflow: 'hidden', marginBottom: 12 },
+  roleOption: { flex: 1, alignItems: 'center', paddingVertical: 10 },
+  perks: { backgroundColor: '#f3f8f5', borderRadius: 10, padding: 12, marginBottom: 18, gap: 4 },
+  perk: { color: '#2f4c3e', lineHeight: 20 },
+  backLink: { marginTop: 12, textAlign: 'center', color: '#66737b' },
   roleOptionSelected: { backgroundColor: '#205744', borderColor: '#205744' },
   roleOptionText: { color: '#35443b', textTransform: 'capitalize' },
   roleOptionSelectedText: { color: '#ffffff', fontWeight: '700', textTransform: 'capitalize' },
