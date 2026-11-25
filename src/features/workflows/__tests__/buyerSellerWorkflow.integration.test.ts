@@ -116,13 +116,13 @@ describe('Buyer/Seller service workflow integration', () => {
     expect(buyerMessage.conversation_id).toBe(conversationId);
     expect(sellerReply.sender_id).toBe('seller-1');
     const history = await getMessages(conversationId);
-    expect(history.messages.map(m => m.content)).toEqual(['Is this property available?', 'Yes, it is available.']);
+    expect(history.messages.map((m: { content: string }) => m.content)).toEqual(['Is this property available?', 'Yes, it is available.']);
     expect(history.hasMore).toBe(false);
   });
   it('delivers inserted message events to a subscribed conversation and removes subscription on cleanup', async () => {
     const conversationId = await startConversation('seller-1', 'property-1');
     const received: any[] = [];
-    const cleanup = subscribeToMessages(conversationId, (message) => received.push(message));
+    const cleanup = subscribeToMessages(conversationId, (message: unknown) => received.push(message));
     const sent = await sendMessage(conversationId, 'buyer-1', 'Realtime hello');
     const channel = state.channels[0];
     channel.handlers[0].callback({ new: sent });
@@ -171,8 +171,8 @@ describe('Buyer/Seller service workflow integration', () => {
   it('simulates independent buyer and seller callbacks without duplicate delivery', async () => {
     const conversationId = await startConversation('seller-1', 'property-1');
     const buyerEvents: any[] = []; const sellerEvents: any[] = [];
-    const unsubBuyer = subscribeToMessages(conversationId, m => buyerEvents.push(m));
-    const unsubSeller = subscribeToMessages(conversationId, m => sellerEvents.push(m));
+    const unsubBuyer = subscribeToMessages(conversationId, (m: unknown) => buyerEvents.push(m));
+    const unsubSeller = subscribeToMessages(conversationId, (m: unknown) => sellerEvents.push(m));
     const message = await sendMessage(conversationId, 'buyer-1', 'Independent session event');
     for (const channel of [...state.channels]) channel.handlers[0].callback({ new: message });
     expect(buyerEvents).toHaveLength(1); expect(sellerEvents).toHaveLength(1);

@@ -13,7 +13,8 @@ export async function getConversations(): Promise<Conversation[]> {
     .select('id, property_id, created_by, created_at, last_message_at, property:properties(id,title), conversation_participants(user_id,joined_at,profile:profiles(id,full_name))')
     .order('last_message_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
   if (error) throw error;
-  const conversations = (data ?? []) as Conversation[];
+  // Supabase infers to-one joins as arrays without generated DB types; the API returns objects.
+  const conversations = (data ?? []) as unknown as Conversation[];
   if (!conversations.length) return conversations;
   const latestRows = await Promise.all(conversations.map(async (conversation) => {
     const { data: latest, error: latestError } = await supabase.from('messages').select('*').eq('conversation_id', conversation.id).order('created_at', { ascending: false }).limit(1);
@@ -28,5 +29,5 @@ export async function getConversation(conversationId: string): Promise<Conversat
     .select('id, property_id, created_by, created_at, last_message_at, property:properties(id,title), conversation_participants(user_id,joined_at,profile:profiles(id,full_name))')
     .eq('id', conversationId).single();
   if (error) throw error;
-  return data as Conversation;
+  return data as unknown as Conversation;
 }
