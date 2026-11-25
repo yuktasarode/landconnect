@@ -58,7 +58,6 @@ export type MapHtmlOptions = {
 function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
-
 /**
  * Builds a self-contained Leaflet page using OpenStreetMap data (CARTO raster tiles, no API key).
  * The page talks to React Native through postMessage and exposes window.lcSetPicked / lcFocus.
