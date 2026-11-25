@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, Pressable, View, Image, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -8,10 +8,13 @@ import AccessNotice from '../../src/components/access-notice';
 import { createProperty, uploadPropertyImage, validatePropertyDraft } from '../../src/features/marketplace/services/propertyService';
 import type { PropertyDraft, PropertyType } from '../../src/features/marketplace/types';
 import Screen from '../../src/components/screen';
+import LocationPicker from '../../src/features/propertyLocation/components/LocationPicker';
+import { parseCoordinateInputs } from '../../src/features/propertyLocation/locationUtils';
 const types: PropertyType[] = ['land', 'residential', 'commercial', 'agricultural', 'other'];
 export default function CreateListingScreen() {
   const { user, profile, profileError, refreshProfile } = useAuth();
-  const [title, setTitle] = useState(''); const [description, setDescription] = useState(''); const [price, setPrice] = useState(''); const [area, setArea] = useState(''); const [areaUnit, setAreaUnit] = useState<PropertyDraft['area_unit']>('sqft'); const [location, setLocation] = useState(''); const [latitude, setLatitude] = useState(''); const [longitude, setLongitude] = useState(''); const [propertyType, setPropertyType] = useState<PropertyType>('land'); const [images, setImages] = useState<ImagePicker.ImagePickerAsset[]>([]); const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState(''); const [description, setDescription] = useState(''); const [price, setPrice] = useState(''); const [area, setArea] = useState(''); const [areaUnit, setAreaUnit] = useState<PropertyDraft['area_unit']>('sqft'); const [location, setLocation] = useState(''); const [latitude, setLatitude] = useState(''); const [longitude, setLongitude] = useState(''); const [propertyType, setPropertyType] = useState<PropertyType>('land'); const [images, setImages] = useState<ImagePicker.ImagePickerAsset[]>([]); const [saving, setSaving] = useState(false); const [mapTouched, setMapTouched] = useState(false);
+  const pin = useMemo(() => parseCoordinateInputs(latitude, longitude), [latitude, longitude]);
   if (!profile && profileError) return <AccessNotice title="We couldn't load your account" message={profileError} actions={[{ label: 'Try again', onPress: refreshProfile }, { label: 'Go back', onPress: () => router.back() }]} />;
   if (!profile) return <View style={styles.center}><ActivityIndicator size="large"/><Text style={styles.subtitle}>Loading account…</Text></View>;
   if (!canSell(profile.role)) return <AccessNotice title="Selling is not enabled for buyer accounts." message="Buyer accounts can browse, message and call owners. To list property, create a seller or broker account." actions={[{ label: 'Back to Discover', onPress: () => router.replace('/(app)/home') }]} />;
@@ -38,14 +41,15 @@ export default function CreateListingScreen() {
     }
     finally { setSaving(false); }
   }
-  return <Screen><ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+  return <Screen><ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" scrollEnabled={!mapTouched}>
     <Text style={styles.title}>Create a listing</Text><Text style={styles.subtitle}>Share property details with interested buyers.</Text>
     <Text style={styles.label}>Listing title *</Text><TextInput placeholderTextColor="#8a949c" value={title} onChangeText={setTitle} placeholder="e.g. 2-acre plot near Nashik" style={styles.input} maxLength={100}/>
     <Text style={styles.label}>Description *</Text><TextInput placeholderTextColor="#8a949c" value={description} onChangeText={setDescription} placeholder="Describe the property" style={[styles.input, styles.multiline]} multiline textAlignVertical="top"/>
     <Text style={styles.label}>Price (INR) *</Text><TextInput placeholderTextColor="#8a949c" value={price} onChangeText={setPrice} placeholder="Enter asking price" keyboardType="numeric" style={styles.input}/>
     <Text style={styles.label}>Area *</Text><View style={styles.row}><TextInput placeholderTextColor="#8a949c" value={area} onChangeText={setArea} placeholder="Area" keyboardType="numeric" style={[styles.input, { flex: 1 }]}/>{(['sqft','sqm','acre'] as const).map(unit => <Pressable key={unit} onPress={() => setAreaUnit(unit)} style={[styles.pill, areaUnit === unit && styles.pillActive]}><Text style={areaUnit === unit ? styles.pillActiveText : styles.pillText}>{unit}</Text></Pressable>)}</View>
     <Text style={styles.label}>Location *</Text><TextInput placeholderTextColor="#8a949c" value={location} onChangeText={setLocation} placeholder="Village, city, district, state" style={styles.input}/>
-    <Text style={styles.label}>Coordinates (optional)</Text><View style={styles.row}><TextInput placeholderTextColor="#8a949c" value={latitude} onChangeText={setLatitude} placeholder="Latitude" keyboardType="numbers-and-punctuation" style={[styles.input, { flex: 1 }]}/><TextInput placeholderTextColor="#8a949c" value={longitude} onChangeText={setLongitude} placeholder="Longitude" keyboardType="numbers-and-punctuation" style={[styles.input, { flex: 1 }]}/></View><Text style={styles.helper}>Enter both coordinates to show a map link. Leave both blank if unknown.</Text>
+    <Text style={styles.label}>Map location (optional)</Text><LocationPicker value={pin} onChange={(next) => { setLatitude(next ? String(next.latitude) : ''); setLongitude(next ? String(next.longitude) : ''); }} onTouchActive={setMapTouched} />
+    <Text style={styles.label}>Coordinates</Text><View style={styles.row}><TextInput placeholderTextColor="#8a949c" value={latitude} onChangeText={setLatitude} placeholder="Latitude" keyboardType="numbers-and-punctuation" style={[styles.input, { flex: 1 }]}/><TextInput placeholderTextColor="#8a949c" value={longitude} onChangeText={setLongitude} placeholder="Longitude" keyboardType="numbers-and-punctuation" style={[styles.input, { flex: 1 }]}/></View><Text style={styles.helper}>Filled in from the map pin. You can also type them. Leave both blank if unknown.</Text>
     <Text style={styles.label}>Property type</Text><View style={styles.rowWrap}>{types.map(item => <Pressable key={item} onPress={() => setPropertyType(item)} style={[styles.pill, propertyType === item && styles.pillActive]}><Text style={propertyType === item ? styles.pillActiveText : styles.pillText}>{item}</Text></Pressable>)}</View>
     <Text style={styles.label}>Photos (up to 8)</Text><Pressable onPress={chooseImages} style={styles.photoButton}><Text style={styles.photoButtonText}>＋ Add photos</Text></Pressable><ScrollView horizontal>{images.map((img, i) => <Image key={`${img.uri}-${i}`} source={{ uri: img.uri }} style={styles.thumb}/>)}</ScrollView>
     <Pressable disabled={saving} onPress={submit} style={[styles.submit, saving && styles.disabled]}>{saving ? <ActivityIndicator color="#fff"/> : <Text style={styles.submitText}>Publish listing</Text>}</Pressable>

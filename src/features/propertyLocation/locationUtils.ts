@@ -13,3 +13,9 @@ export function buildMapsUrl(location: PropertyCoordinates): string | null {
   if (!hasValidCoordinates(location)) return null;
   return `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`;
 }
+/** Turns the two coordinate text fields into a map pin, or null when blank/invalid. */
+export function parseCoordinateInputs(latitude: string, longitude: string): { latitude: number; longitude: number } | null {
+  if (!latitude.trim() || !longitude.trim()) return null;
+  const location = { latitude: Number(latitude), longitude: Number(longitude) };
+  return hasValidCoordinates(location) ? location : null;
+}

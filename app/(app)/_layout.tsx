@@ -30,6 +30,7 @@ export default function AppLayout() {
       >
         {/* The call screen is full-bleed and handles its own spacing. */}
         <Stack.Screen name="calling/[callId]" options={{ contentStyle: { backgroundColor: '#0b1f17' } }} />
+        <Stack.Screen name="meetings/[meetingId]" options={{ contentStyle: { backgroundColor: '#0b1f17' } }} />
       </Stack>
     </>
   );

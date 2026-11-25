@@ -39,9 +39,10 @@
 
 ### Maps and Geolocation
 - **Geographical Coordinates (Latitude/Longitude):** Property location storage and validation.
-- **External Maps URL Integration:** Opens property locations in an external maps application.
+- **In-app maps (OpenStreetMap + Leaflet in `react-native-webview`):** Map view of all listings, embedded map on each property, tap-to-pin location selection. No API key needed (CARTO raster tiles).
+- **Device location (`expo-location`):** "Use my current location" geotagging when creating/editing a listing.
+- **External Maps URL Integration:** "Directions" opens the location in the phone's maps app.
 
-*Note: Native interactive maps and map-based location selection are not yet implemented.*
 
 ### Testing and Quality Assurance
 - **Jest:** Unit and integration testing.
@@ -71,7 +72,7 @@
 | File storage | Supabase Storage |
 | Serverless backend | Supabase Edge Functions |
 | Calling infrastructure | LiveKit (partial integration) |
-| Geolocation | Latitude/Longitude, external Maps URLs |
+| Geolocation | OpenStreetMap/Leaflet (WebView), expo-location, Latitude/Longitude |
 | Testing | Jest, TypeScript |
 | Build tooling | Node.js, npm, Expo CLI, EAS Build |
 | Version control | Git, GitHub |
@@ -121,7 +122,8 @@ The calling architecture currently supports call lifecycle management and token 
 - **Marketplace (`src/features/marketplace`):** Handles property listings, property details, search, listing creation, editing and image uploads.
 - **Messaging (`src/features/messaging`):** Handles conversations, property-linked messaging, message persistence and realtime message subscriptions.
 - **Calling (`src/features/calling`):** Handles call initiation, incoming-call notifications, call lifecycle transitions and call-related services.
-- **Property Location (`src/features/propertyLocation`):** Handles geographical coordinate validation and external Maps URL generation.
+- **Property Location (`src/features/propertyLocation`):** Coordinate validation, the Leaflet map page builder (`mapHtml.ts`), `PropertyMap` and the `LocationPicker` used in listing forms.
+- **Meetings (`src/features/meetings`):** Property meeting rooms — group LiveKit video rooms hosted by the listing owner.
 
 ### Database and Backend Design
 
@@ -192,9 +194,20 @@ Call lifecycle functionality must not be considered equivalent to a working audi
 
 Property records support geographical coordinates.
 
-The current implementation validates and stores location coordinates and provides an external Maps link for viewing a property location.
+Listings are shown on an in-app map (Discover → map icon, or "View on map" on a property). Sellers and brokers pick a listing's location by tapping the map or using their current location; the pin fills the latitude/longitude fields, which are validated before saving. Listings without coordinates still save and show a text fallback.
 
-Native interactive maps and map-based coordinate selection are not yet implemented.
+The map is an OpenStreetMap/Leaflet page rendered in `react-native-webview` (an iframe on web). This avoids a Google Maps API key and billing setup for the prototype; the trade-off is that tiles load over the network and the map is a web view rather than a native map view.
+
+### Meeting Rooms
+
+A meeting room is a group audio/video room for one property:
+
+- **Host:** the listing owner (seller or broker), from "Start meeting room" on their property page.
+- **Guests:** only people who already have a conversation with the host about that property (buyers or brokers). The database rejects anyone else (`open_meeting_room` RPC).
+- Each guest gets an invite message in their chat and a "Join meeting" banner; open rooms are also listed under Menu → Meeting rooms.
+- One open room per property; inviting more people reuses it. Only the host can end it for everyone.
+- Media runs on LiveKit; `livekit-token` issues a token only to members of an open room (`meeting_id`).
+
 
 ### Testing Strategy
 

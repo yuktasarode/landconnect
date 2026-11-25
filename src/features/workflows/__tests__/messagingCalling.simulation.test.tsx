@@ -41,6 +41,9 @@ jest.mock('../../messaging/services/messageService', () => ({
 jest.mock('../../messaging/services/conversationService', () => ({
   getConversation: (id: string) => mockBackend.getConversation(id),
 }));
+jest.mock('../../meetings/services/meetingService', () => ({
+  getOpenMeetingForProperty: jest.fn(async () => null),
+}));
 jest.mock('../../calling/services/callService', () => ({
   startCall: (...a: [string, string, any]) => mockBackend.startCall(...a),
   transitionCall: (...a: [string, any]) => mockBackend.transitionCall(...a),

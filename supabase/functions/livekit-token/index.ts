@@ -21,16 +21,36 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => null);
     const callId = body?.call_id;
-    if (typeof callId !== 'string' || !callId) return json({ error: 'call_id is required' }, 400);
+    const meetingId = body?.meeting_id;
+
+    const serverUrl = Deno.env.get('LIVEKIT_URL');
+    const apiKey = Deno.env.get('LIVEKIT_API_KEY');
+    const apiSecret = Deno.env.get('LIVEKIT_API_SECRET');
+
+    // Group meeting room: RLS only returns rooms the caller is a member of.
+    if (typeof meetingId === 'string' && meetingId) {
+      const { data: meeting, error } = await supabase.from('meeting_rooms').select('id,status,room_name')
+        .eq('id', meetingId).maybeSingle();
+      if (error || !meeting) return json({ error: 'Meeting room not found' }, 404);
+      if (meeting.status !== 'open') return json({ error: 'This meeting has ended' }, 409);
+      if (!serverUrl || !apiKey || !apiSecret) return json({ error: 'Calling service is not configured' }, 503);
+      const { data: profile } = await supabase.from('profiles').select('full_name').eq('id', authData.user.id).maybeSingle();
+      const token = new AccessToken(apiKey, apiSecret, {
+        identity: authData.user.id,
+        name: profile?.full_name || 'LandConnect user',
+        ttl: '10m',
+        metadata: JSON.stringify({ meeting_id: meeting.id }),
+      });
+      token.addGrant({ roomJoin: true, room: meeting.room_name, canPublish: true, canSubscribe: true });
+      return json({ serverUrl, token: await token.toJwt() }, 200);
+    }
+
+    if (typeof callId !== 'string' || !callId) return json({ error: 'call_id or meeting_id is required' }, 400);
     const { data: call, error } = await supabase.from('calls').select('id,caller_id,receiver_id,status,room_name')
       .eq('id', callId).single();
     if (error || !call) return json({ error: 'Call not found' }, 404);
     if (![call.caller_id, call.receiver_id].includes(authData.user.id)) return json({ error: 'Forbidden' }, 403);
     if (!['ringing', 'accepted'].includes(call.status)) return json({ error: 'Call is no longer active' }, 409);
-
-    const serverUrl = Deno.env.get('LIVEKIT_URL');
-    const apiKey = Deno.env.get('LIVEKIT_API_KEY');
-    const apiSecret = Deno.env.get('LIVEKIT_API_SECRET');
     if (!serverUrl || !apiKey || !apiSecret) return json({ error: 'Calling service is not configured' }, 503);
 
     const token = new AccessToken(apiKey, apiSecret, {
